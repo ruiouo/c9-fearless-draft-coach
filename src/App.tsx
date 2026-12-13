@@ -94,6 +94,43 @@ function AppShell({
     if (activeGameIndex >= fmt) setActiveGameIndex(fmt - 1);
   };
 
+  const handleSendBansToDraft = (bans: string[], opponentTeamId: string, oppTopBans: string[] = []) => {
+    setRedTeamId(opponentTeamId);
+    setSeriesGames((prev) =>
+      prev.map((g, idx) => {
+        if (idx !== activeGameIndex) return g;
+        const cleanBans = bans.slice(0, 3);
+        const used = new Set<string>(cleanBans);
+        // Also avoid prior Fearless locked champions
+        for (let i = 0; i < activeGameIndex; i++) {
+          for (const ch of [...(prev[i]?.bluePicks || []), ...(prev[i]?.redPicks || [])]) used.add(ch);
+        }
+        const redFallbacks = [...oppTopBans, "Skarner", "Kalista", "Vi", "Rumble", "Azir"].filter((c) => !used.has(c));
+        const nextHistory: GameDraftState["history"] = [];
+        const blueBans: string[] = [];
+        const redBans: string[] = [];
+
+        cleanBans.forEach((b, i) => {
+          blueBans.push(b);
+          nextHistory.push({ side: "blue", type: "ban", champion: b, blueWinProb: 51 });
+          if (i < cleanBans.length - 1 && redFallbacks[i]) {
+            redBans.push(redFallbacks[i]);
+            nextHistory.push({ side: "red", type: "ban", champion: redFallbacks[i], blueWinProb: 50.5 });
+          }
+        });
+        return {
+          ...g,
+          blueBans,
+          redBans,
+          bluePicks: [],
+          redPicks: [],
+          history: nextHistory,
+        };
+      })
+    );
+    setActiveTab("draft");
+  };
+
   const handleResetSeries = () => {
     setSeriesGames(createEmptySeries(5));
     setActiveGameIndex(0);
@@ -144,8 +181,8 @@ function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col">
-      <header className="sticky top-0 z-30 bg-[#070B14]/95 backdrop-blur border-b border-slate-800/90">
+    <div className="min-h-screen text-slate-100 flex flex-col">
+      <header className="sticky top-0 z-30 bg-[#050914]/85 backdrop-blur-xl border-b border-slate-800/80 shadow-lg shadow-slate-950/50">
         <div className="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20 font-black text-slate-950 text-sm tracking-tight">
@@ -301,8 +338,10 @@ function AppShell({
             {activeTab === "scout" && (
               <ScoutingDashboard
                 teams={teams}
+                blueTeamId={blueTeamId}
                 selectedTeamId={scoutTeamId || redTeamId}
                 onSelectTeamId={setScoutTeamId}
+                onSendBansToDraft={handleSendBansToDraft}
               />
             )}
 

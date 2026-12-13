@@ -10,6 +10,7 @@ import {
   DraftEvalRequest,
 } from "./analytics.ts";
 import { getChampionMeta, getDDragonSlug } from "./championMeta.ts";
+import { buildTeamComparison, computeWhatIfBanImpact } from "./whatIfEngine.ts";
 import {
   Lang,
   formatLocalizedBrief,
@@ -178,6 +179,46 @@ app.get("/api/scout/:teamId", async (req, res) => {
   } catch (err: any) {
     console.error("[/api/scout] Error:", err);
     res.status(500).json({ error: err?.message || "Failed to build scouting report" });
+  }
+});
+
+
+app.get("/api/whatif/:teamId", (req, res) => {
+  try {
+    const lang = parseLang(req.query.lang);
+    const rawBans = typeof req.query.bans === "string" ? req.query.bans : "";
+    const bans = rawBans
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const result = computeWhatIfBanImpact(store, req.params.teamId, bans, lang);
+    if (!result) {
+      res.status(404).json({ error: "Team not found" });
+      return;
+    }
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "What-If calculation failed" });
+  }
+});
+
+app.get("/api/compare", async (req, res) => {
+  try {
+    const blueTeamId = String(req.query.blueTeamId || "47351");
+    const redTeamId = String(req.query.redTeamId || "");
+    const lang = parseLang(req.query.lang);
+    if (!redTeamId) {
+      res.status(400).json({ error: "redTeamId is required" });
+      return;
+    }
+    const result = await buildTeamComparison(store, blueTeamId, redTeamId, lang);
+    if (!result) {
+      res.status(404).json({ error: "Teams not found" });
+      return;
+    }
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Comparison failed" });
   }
 });
 

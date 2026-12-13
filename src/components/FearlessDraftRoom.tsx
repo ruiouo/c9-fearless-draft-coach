@@ -373,7 +373,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="esports-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800">
             {([3, 5] as const).map((fmt) => (
@@ -467,7 +467,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         </div>
       </div>
 
-      <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-4">
+      <div className="esports-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
             <span className="text-xs uppercase tracking-wider font-bold text-sky-400">
@@ -512,6 +512,44 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-slate-200/70" />
         </div>
 
+        {/* 20-Step Pro Draft Phase Timeline */}
+        <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 flex-wrap">
+            {PRO_DRAFT_SEQUENCE.map((st, idx) => {
+              const done = idx < stepIdx;
+              const isCurrent = idx === stepIdx && !isDraftComplete;
+              const phaseSep = idx === 6 || idx === 12 || idx === 16;
+              return (
+                <React.Fragment key={idx}>
+                  {phaseSep && <span className="w-1.5 h-3 border-r border-slate-700 mx-0.5" />}
+                  <div
+                    title={`${idx + 1}. ${st.code} ${t(st.type)}`}
+                    className={`h-2.5 rounded-full transition-all ${
+                      isCurrent
+                        ? st.side === "blue"
+                          ? "w-6 bg-sky-400 shadow-sm shadow-sky-400"
+                          : "w-6 bg-rose-400 shadow-sm shadow-rose-400"
+                        : done
+                        ? st.side === "blue"
+                          ? "w-2.5 bg-sky-500/75"
+                          : "w-2.5 bg-rose-500/75"
+                        : st.type === "ban"
+                        ? "w-2 bg-slate-800 border border-slate-700"
+                        : "w-2.5 bg-slate-800/90 border border-slate-600/80"
+                    }`}
+                  />
+                </React.Fragment>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+            <span className={stepIdx < 6 ? "text-sky-300" : ""}>1. {t("phase1Bans")}</span>
+            <span className={stepIdx >= 6 && stepIdx < 12 ? "text-sky-300" : ""}>2. {t("phase1Picks")}</span>
+            <span className={stepIdx >= 12 && stepIdx < 16 ? "text-sky-300" : ""}>3. {t("phase2Bans")}</span>
+            <span className={stepIdx >= 16 && stepIdx < 20 ? "text-sky-300" : ""}>4. {t("phase2Picks")}</span>
+          </div>
+        </div>
+
         {evalData && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {evalData.factors.map((f) => (
@@ -535,7 +573,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-3 bg-[#0D1424] border border-sky-500/25 rounded-xl p-3.5 flex flex-col gap-3">
+        <div className="xl:col-span-3 esports-card-blue rounded-2xl p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-widest text-sky-400">{t("blueSide")}</div>
@@ -558,7 +596,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     key={i}
                     className={`h-14 rounded-lg border flex flex-col items-center justify-center p-1 text-center ${
                       isNext
-                        ? "border-sky-400 bg-sky-500/15 animate-pulse"
+                        ? "border-sky-400 bg-sky-500/20 active-slot-blue"
                         : name
                         ? "border-slate-700 bg-slate-900/90"
                         : "border-slate-800/80 bg-slate-950/50"
@@ -589,7 +627,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   key={i}
                   className={`p-2 rounded-lg border flex items-center gap-2.5 transition ${
                     isNext
-                      ? "border-sky-400 bg-sky-500/15"
+                      ? "border-sky-400 bg-sky-500/15 active-slot-blue"
                       : name
                       ? "border-sky-500/30 bg-slate-900/90"
                       : "border-slate-800/80 bg-slate-950/40"
@@ -663,7 +701,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         </div>
 
         <div className="xl:col-span-6 space-y-3">
-          <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-3.5">
+          <div className="esports-card rounded-2xl p-3.5">
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-sky-400" />
@@ -738,7 +776,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
             </div>
           )}
 
-          <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-3.5">
+          <div className="esports-card rounded-2xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-1">
                 {ROLES.map((r) => (
@@ -804,7 +842,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
         </div>
 
-        <div className="xl:col-span-3 bg-[#0D1424] border border-rose-500/25 rounded-xl p-3.5 flex flex-col gap-3">
+        <div className="xl:col-span-3 esports-card-red rounded-2xl p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-widest text-rose-400">{t("redSide")}</div>
@@ -827,7 +865,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     key={i}
                     className={`h-14 rounded-lg border flex flex-col items-center justify-center p-1 text-center ${
                       isNext
-                        ? "border-rose-400 bg-rose-500/15 animate-pulse"
+                        ? "border-rose-400 bg-rose-500/20 active-slot-red"
                         : name
                         ? "border-slate-700 bg-slate-900/90"
                         : "border-slate-800/80 bg-slate-950/50"
@@ -858,7 +896,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   key={i}
                   className={`p-2 rounded-lg border flex items-center gap-2.5 transition ${
                     isNext
-                      ? "border-rose-400 bg-rose-500/15"
+                      ? "border-rose-400 bg-rose-500/15 active-slot-red"
                       : name
                       ? "border-rose-500/30 bg-slate-900/90"
                       : "border-slate-800/80 bg-slate-950/40"
@@ -933,7 +971,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-4">
+        <div className="esports-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
               <Shield className="w-4 h-4 text-sky-400" />
@@ -961,7 +999,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
         </div>
 
-        <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-4">
+        <div className="esports-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">{t("winProbTitle")}</h3>
             <span className="text-[11px] text-slate-400">{t("winProbSub")}</span>

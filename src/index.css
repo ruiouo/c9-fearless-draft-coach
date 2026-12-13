@@ -1,25 +1,66 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 @layer base {
   body {
-    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-    background-color: #070b14;
+    font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background-color: #050914;
+    background-image:
+      radial-gradient(ellipse 60% 45% at 10% 0%, rgba(14, 165, 233, 0.14), transparent 65%),
+      radial-gradient(ellipse 55% 45% at 90% 0%, rgba(244, 63, 94, 0.12), transparent 65%),
+      linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    background-attachment: fixed;
     color: #e2e8f0;
   }
 }
 
-/* Custom sleek scrollbars for coaching tables & champion grid */
+.esports-card {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.88) 0%, rgba(9, 14, 28, 0.94) 100%);
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
+}
+
+.esports-card-blue {
+  background: linear-gradient(180deg, rgba(12, 26, 46, 0.9) 0%, rgba(9, 14, 28, 0.95) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.8), 0 0 28px -18px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(56, 189, 248, 0.15);
+}
+
+.esports-card-red {
+  background: linear-gradient(180deg, rgba(38, 15, 28, 0.88) 0%, rgba(9, 14, 28, 0.95) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.28);
+  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.8), 0 0 28px -18px rgba(244, 63, 94, 0.35), inset 0 1px 0 rgba(244, 63, 94, 0.15);
+}
+
+@keyframes scanPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+  50% { box-shadow: 0 0 18px 2px rgba(56, 189, 248, 0.25); }
+}
+@keyframes scanPulseRed {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45); }
+  50% { box-shadow: 0 0 18px 2px rgba(244, 63, 94, 0.25); }
+}
+
+.active-slot-blue {
+  animation: scanPulse 2s ease-in-out infinite;
+}
+.active-slot-red {
+  animation: scanPulseRed 2s ease-in-out infinite;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: #070b14;
 }
 ::-webkit-scrollbar-thumb {
   background: #1e293b;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #38bdf8;
 }

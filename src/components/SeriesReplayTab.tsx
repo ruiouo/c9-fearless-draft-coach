@@ -50,7 +50,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="esports-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
             <Swords className="w-4 h-4" /> {t("h2hBadge")}
@@ -93,7 +93,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
             {t("directMatchups")} ({h2h.series.length})
           </h3>
           {h2h.series.map((s) => (
-            <div key={s.seriesId} className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-4 space-y-3">
+            <div key={s.seriesId} className="esports-card rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                 <div>
                   <div className="text-sm font-bold text-slate-100">
@@ -184,7 +184,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {oppRecent.slice(0, 6).map((s) => (
-              <div key={s.seriesId} className="bg-[#0D1424] border border-slate-800/90 rounded-xl p-3.5 space-y-2">
+              <div key={s.seriesId} className="esports-card rounded-2xl p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-xs font-bold text-slate-100">

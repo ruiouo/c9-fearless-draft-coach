@@ -254,3 +254,71 @@ export interface H2HResponse {
   }>;
 }
 
+
+export interface WhatIfTargetCandidate {
+  champion: string;
+  slug: string;
+  role: Role;
+  gamesWith: number;
+  winRateWith: number;
+  gamesWithout: number;
+  winRateWithout: number;
+  winRateDrop: number;
+  g1PickRate: number;
+}
+
+export interface WhatIfFallbackPick {
+  champion: string;
+  slug: string;
+  role: Role;
+  games: number;
+  wins: number;
+  winRate: number;
+}
+
+export interface WhatIfBanResponse {
+  teamId: string;
+  teamName: string;
+  selectedBans: string[];
+  totalGames: number;
+  withTargets: {
+    games: number;
+    wins: number;
+    winRate: number;
+    g1Games: number;
+    g2PlusGames: number;
+  };
+  withoutTargets: {
+    games: number;
+    wins: number;
+    winRate: number;
+    g2PlusGames: number;
+    g2PlusWinRate: number;
+  };
+  winRateDelta: number;
+  fearlessImpactDelta: number;
+  fallbacks: WhatIfFallbackPick[];
+  topCandidates: WhatIfTargetCandidate[];
+  summary: string;
+}
+
+export interface TeamComparisonResponse {
+  blue: {
+    teamId: string;
+    name: string;
+    winRate: number;
+    blueWinRate: number;
+    redWinRate: number;
+    games: number;
+    macro: MacroProfile;
+  };
+  red: {
+    teamId: string;
+    name: string;
+    winRate: number;
+    blueWinRate: number;
+    redWinRate: number;
+    games: number;
+    macro: MacroProfile;
+  };
+}
