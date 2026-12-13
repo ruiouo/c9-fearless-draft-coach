@@ -1,4 +1,4 @@
-import {
+﻿import {
   GridDataStore,
   GameRecord,
   ParsedSeriesTelemetry,
@@ -10,6 +10,16 @@ import {
   getDDragonSlug,
   inferPlayerRole,
 } from "./championMeta.ts";
+import {
+  ActiveDraftCounter,
+  ActiveDraftSynergy,
+  CounterTag,
+  SynergyTag,
+  evaluateActiveMatchups,
+  findBestCounter,
+  findBestSynergy,
+  getSynergyIndex,
+} from "./synergyEngine.ts";
 
 export interface PlayerPoolEntry {
   champion: string;
@@ -769,6 +779,8 @@ export interface DraftRecommendation {
   reason: string;
   evidence: string;
   tags: string[];
+  synergyTag?: SynergyTag | null;
+  counterTag?: CounterTag | null;
 }
 
 export interface DraftEvalResponse {
@@ -780,6 +792,15 @@ export interface DraftEvalResponse {
   bluePoolDepth: RolePoolDepth[];
   redPoolDepth: RolePoolDepth[];
   recommendations: DraftRecommendation[];
+  matchupInsights: {
+    blueSynergies: ActiveDraftSynergy[];
+    redSynergies: ActiveDraftSynergy[];
+    counters: ActiveDraftCounter[];
+  };
+  roleAssignments: {
+    blue: Record<Role, string | null>;
+    red: Record<Role, string | null>;
+  };
 }
 
 function scoreComposition(picks: string[]): CompRadar {
@@ -853,6 +874,33 @@ function inferFilledRoles(picks: string[]): Set<Role> {
     if (free) filled.add(free);
   }
   return filled;
+}
+
+function assignPicksToRoles(picks: string[]): Record<Role, string | null> {
+  const assigned: Record<Role, string | null> = {
+    Top: null,
+    Jungle: null,
+    Mid: null,
+    Bot: null,
+    Support: null,
+  };
+  const remaining: string[] = [];
+  // First pass: single-role specialists
+  for (const ch of picks) {
+    const roles = getChampionMeta(ch).roles;
+    if (roles.length === 1 && !assigned[roles[0]]) {
+      assigned[roles[0]] = ch;
+    } else {
+      remaining.push(ch);
+    }
+  }
+  // Second pass: flex picks
+  for (const ch of remaining) {
+    const roles = getChampionMeta(ch).roles;
+    const free = roles.find((r) => !assigned[r]) || ROLE_ORDER.find((r) => !assigned[r]);
+    if (free) assigned[free] = ch;
+  }
+  return assigned;
 }
 
 function computePoolDepth(
@@ -1005,6 +1053,15 @@ export async function evaluateDraft(
     detail: `${req.fearlessLocked.length} champs locked out · Red ${redPinched} pinched / Blue ${bluePinched} pinched`,
   });
 
+  // 6. Real GRID Duo Synergy & Direct Matchup Counter Engine (1,697 pro games)
+  const synIndex = getSynergyIndex(store);
+  const activeMatchups = evaluateActiveMatchups(synIndex, req.bluePicks, req.redPicks);
+  factors.push({
+    label: "GRID Synergy & Counters",
+    delta: activeMatchups.matchupDelta,
+    detail: `${activeMatchups.blueSynergies.length} Blue duos · ${activeMatchups.redSynergies.length} Red duos · ${activeMatchups.counters.length} H2H counters`,
+  });
+
   const totalDelta = factors.reduce((s, f) => s + f.delta, 0);
   const blueWinProb = Math.max(22, Math.min(78, round1(50 + totalDelta)));
   const redWinProb = round1(100 - blueWinProb);
@@ -1015,6 +1072,7 @@ export async function evaluateDraft(
   const actingReport = req.activeTurnSide === "blue" ? blueReport : redReport;
   const oppReport = req.activeTurnSide === "blue" ? redReport : blueReport;
   const actingPicks = req.activeTurnSide === "blue" ? req.bluePicks : req.redPicks;
+  const oppPicks = req.activeTurnSide === "blue" ? req.redPicks : req.bluePicks;
   const actingFilled = req.activeTurnSide === "blue" ? blueFilled : redFilled;
   const oppFilled = req.activeTurnSide === "blue" ? redFilled : blueFilled;
   const oppDepth = req.activeTurnSide === "blue" ? redPoolDepth : bluePoolDepth;
@@ -1065,6 +1123,14 @@ export async function evaluateDraft(
         reasons.push("High B1/R1 opener priority");
       }
 
+      // Check if banning this champion breaks a deadly GRID duo with an enemy pick already locked
+      const enemyDuo = oppPicks.length > 0 ? findBestSynergy(synIndex, ch.name, oppPicks, 4) : null;
+      if (enemyDuo && enemyDuo.winRate >= 56) {
+        score += (enemyDuo.winRate - 50) * 1.1;
+        reasons.unshift(`Breaks ${enemyDuo.partner} duo (${enemyDuo.winRate}% WR)`);
+        evidenceParts.unshift(`With ${enemyDuo.partner}: ${enemyDuo.winRate}% WR (${enemyDuo.games}g)`);
+      }
+
       if (score > 8) {
         scored.push({
           champion: ch.name,
@@ -1072,11 +1138,13 @@ export async function evaluateDraft(
           role: oppComfort?.role || meta.roles[0],
           action: "ban",
           score: round1(score),
-          winRateDelta: round1(Math.min(4.8, Math.max(0.6, score / 16))),
+          winRateDelta: round1(Math.min(5.2, Math.max(0.6, score / 16))),
           playerName: oppComfort?.playerName,
           reason: reasons[0] || "High pro-meta contest rate",
           evidence: evidenceParts.join(" · ") || `${ch.games_played} pro picks in GRID dataset`,
           tags: meta.tags.slice(0, 2),
+          synergyTag: enemyDuo,
+          counterTag: null,
         });
       }
     } else {
@@ -1132,17 +1200,37 @@ export async function evaluateDraft(
         score += ourFirstPick.rate * 0.35;
       }
 
+      // Real GRID Duo Synergy with our already-picked champions
+      const bestSyn = actingPicks.length > 0 ? findBestSynergy(synIndex, ch.name, actingPicks, 4) : null;
+      if (bestSyn) {
+        score += Math.min(20, (bestSyn.winRate - 50) * 1.15 + Math.min(6, bestSyn.games * 0.3));
+        reasons.unshift(`Pro duo w/ ${bestSyn.partner} (${bestSyn.winRate}% WR)`);
+        evidenceParts.unshift(`Duo ${bestSyn.partner}: ${bestSyn.winRate}% (${bestSyn.games}g)`);
+      }
+
+      // Real GRID Matchup Counter against enemy already-picked champions
+      const bestCounter = oppPicks.length > 0 ? findBestCounter(synIndex, ch.name, oppPicks, 4) : null;
+      if (bestCounter) {
+        score += Math.min(22, (bestCounter.winRate - 50) * (bestCounter.sameRole ? 1.4 : 0.9) + Math.min(5, bestCounter.games * 0.25));
+        if (bestCounter.sameRole || !bestSyn) {
+          reasons.unshift(`Counters ${bestCounter.enemy} (${bestCounter.winRate}% WR)`);
+        }
+        evidenceParts.unshift(`vs ${bestCounter.enemy}: ${bestCounter.winRate}% (${bestCounter.games}g)`);
+      }
+
       scored.push({
         champion: ch.name,
         slug: getDDragonSlug(ch.name),
         role: openRole,
         action: "pick",
         score: round1(score),
-        winRateDelta: round1(Math.min(5.2, Math.max(0.5, score / 15))),
+        winRateDelta: round1(Math.min(5.8, Math.max(0.5, score / 15))),
         playerName: ourComfort?.playerName,
         reason: reasons[0] || `Strong ${openRole} meta fit (${meta.tags[0] || "Balanced"})`,
         evidence: evidenceParts.join(" · ") || `${ch.games_played} pro picks · ${meta.damage} ${openRole}`,
         tags: meta.tags.slice(0, 2),
+        synergyTag: bestSyn,
+        counterTag: bestCounter,
       });
     }
   }
@@ -1158,6 +1246,15 @@ export async function evaluateDraft(
     bluePoolDepth,
     redPoolDepth,
     recommendations: scored.slice(0, 5),
+    matchupInsights: {
+      blueSynergies: activeMatchups.blueSynergies,
+      redSynergies: activeMatchups.redSynergies,
+      counters: activeMatchups.counters,
+    },
+    roleAssignments: {
+      blue: assignPicksToRoles(req.bluePicks),
+      red: assignPicksToRoles(req.redPicks),
+    },
   };
 }
 

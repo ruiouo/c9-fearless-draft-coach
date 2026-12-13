@@ -1,11 +1,15 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
   Ban,
   CheckCircle2,
   Download,
+  Crosshair,
+  Link2,
   Lock,
+  Play,
+  Square,
   RotateCcw,
   Search,
   Shield,
@@ -96,6 +100,8 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
   const [evaluating, setEvaluating] = useState(false);
   const [briefModal, setBriefModal] = useState<string | null>(null);
   const [exportingBrief, setExportingBrief] = useState(false);
+  const [autoDrafting, setAutoDrafting] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentGame = seriesGames[activeGameIndex] || {
     gameNumber: activeGameIndex + 1,
@@ -193,6 +199,47 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
     activeStep.type,
   ]);
 
+  // Animated AI Auto-Draft Remaining: locks top live recommendation step by step
+  useEffect(() => {
+    if (!autoDrafting) return;
+    if (isDraftComplete) {
+      setAutoDrafting(false);
+      return;
+    }
+    if (evaluating || !evalData?.recommendations?.length) return;
+    const topRec = evalData.recommendations.find((r) => !currentUnavailable.has(r.champion));
+    if (!topRec) {
+      setAutoDrafting(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleSelectChampion(topRec.champion);
+    }, 340);
+    return () => clearTimeout(timer);
+  }, [autoDrafting, isDraftComplete, evaluating, evalData, stepIdx]);
+
+  // Stop auto-drafting when switching game tabs
+  useEffect(() => {
+    setAutoDrafting(false);
+  }, [activeGameIndex]);
+
+  // Keyboard shortcuts: Ctrl+Z Undo, / Focus Search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !isInput) {
+        e.preventDefault();
+        setAutoDrafting(false);
+        handleUndo();
+      } else if (e.key === "/" && !isInput) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [currentGame.history.length, activeGameIndex]);
   const handleSelectChampion = (champNameEn: string) => {
     if (isDraftComplete || currentUnavailable.has(champNameEn)) return;
     const step = PRO_DRAFT_SEQUENCE[stepIdx];
@@ -712,13 +759,27 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   </span>
                 </h3>
               </div>
-              <button
-                onClick={handleAutoStepAI}
-                disabled={isDraftComplete || !evalData?.recommendations?.length}
-                className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-300 border border-sky-500/30 transition"
-              >
-                {t("autoLock")}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setAutoDrafting((v) => !v)}
+                  disabled={isDraftComplete}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer disabled:opacity-40 ${
+                    autoDrafting
+                      ? "bg-rose-500/20 border-rose-400 text-rose-200 animate-pulse"
+                      : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
+                  }`}
+                >
+                  {autoDrafting ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                  {autoDrafting ? t("stopAutoDraft") : t("autoDraftAll")}
+                </button>
+                <button
+                  onClick={handleAutoStepAI}
+                  disabled={isDraftComplete || autoDrafting || !evalData?.recommendations?.length}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-300 border border-sky-500/30 transition cursor-pointer"
+                >
+                  {t("autoLock")}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
@@ -741,6 +802,22 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     </div>
                   </div>
                   <div className="text-[10px] text-slate-300 leading-tight line-clamp-2">{rec.reason}</div>
+                  {(rec.synergyTag || rec.counterTag) && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {rec.counterTag && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] font-bold text-emerald-300 truncate max-w-full">
+                          <Crosshair className="w-2.5 h-2.5 shrink-0" />
+                          {t("counterBadge")} {champName(rec.counterTag.enemy)} {rec.counterTag.winRate}%
+                        </span>
+                      )}
+                      {rec.synergyTag && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[9px] font-bold text-sky-300 truncate max-w-full">
+                          <Link2 className="w-2.5 h-2.5 shrink-0" />
+                          {rec.action === "ban" ? t("breaksDuoBadge") : t("synergyBadge")} {champName(rec.synergyTag.partner)} {rec.synergyTag.winRate}%
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="text-[9px] text-slate-500 mt-1 truncate">{rec.evidence}</div>
                 </button>
               ))}
@@ -796,6 +873,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
               <div className="relative flex-1 min-w-[180px] max-w-[260px]">
                 <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
+                  ref={searchInputRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("searchPlaceholder")}

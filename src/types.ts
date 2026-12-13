@@ -215,6 +215,8 @@ export interface DraftRecommendation {
   reason: string;
   evidence: string;
   tags: string[];
+  synergyTag?: { partner: string; winRate: number; games: number } | null;
+  counterTag?: { enemy: string; winRate: number; games: number; sameRole: boolean } | null;
 }
 
 export interface DraftEvalResponse {
@@ -226,6 +228,15 @@ export interface DraftEvalResponse {
   bluePoolDepth: RolePoolDepth[];
   redPoolDepth: RolePoolDepth[];
   recommendations: DraftRecommendation[];
+  matchupInsights?: {
+    blueSynergies: Array<{ champA: string; champB: string; winRate: number; games: number }>;
+    redSynergies: Array<{ champA: string; champB: string; winRate: number; games: number }>;
+    counters: Array<{ blueChamp: string; redChamp: string; blueWinRate: number; games: number; sameRole: boolean }>;
+  };
+  roleAssignments?: {
+    blue: Record<Role, string | null>;
+    red: Record<Role, string | null>;
+  };
 }
 
 export interface GameDraftState {

@@ -196,12 +196,14 @@ export function localizeDraftEval(data: DraftEvalResponse, lang: Lang): DraftEva
       if (f.label.includes("Player Comfort")) return { ...f, label: "选手熟练度加成" };
       if (f.label.includes("Composition Balance")) return { ...f, label: "阵容结构平衡" };
       if (f.label.includes("Fearless Pool")) return { ...f, label: f.label.replace("Fearless Pool Pressure", "全局英雄池压力") };
+      if (f.label.includes("GRID Synergy")) return { ...f, label: "赛场组合协同与康特" };
     } else if (lang === "ko") {
       if (f.label.includes("Season Winrate")) return { ...f, label: "시즌 기본 승률" };
       if (f.label.includes("Side Selection")) return { ...f, label: "진영 선택 우위" };
       if (f.label.includes("Player Comfort")) return { ...f, label: "선수 숙련도" };
       if (f.label.includes("Composition Balance")) return { ...f, label: "조합 밸런스" };
       if (f.label.includes("Fearless Pool")) return { ...f, label: f.label.replace("Fearless Pool Pressure", "피어리스 풀 압박") };
+      if (f.label.includes("GRID Synergy")) return { ...f, label: "GRID 시너지 & 카운터" };
     }
     return f;
   });
@@ -210,7 +212,10 @@ export function localizeDraftEval(data: DraftEvalResponse, lang: Lang): DraftEva
     const rText = roleLabel(rec.role, lang);
     if (lang === "zh") {
       let reason = rec.reason;
-      if (reason.startsWith("Deny ")) reason = `封锁 ${rec.playerName || "对手"} 的招牌${rText}英雄`;
+      if (reason.startsWith("Counters ") && rec.counterTag) reason = `克制 ${champNameInLang(rec.counterTag.enemy, "zh")}（对位 ${rec.counterTag.winRate}% 胜率）`;
+      else if (reason.startsWith("Pro duo") && rec.synergyTag) reason = `与 ${champNameInLang(rec.synergyTag.partner, "zh")} 强协同（${rec.synergyTag.winRate}% 胜率）`;
+      else if (reason.startsWith("Breaks ") && rec.synergyTag) reason = `拆散对手 ${champNameInLang(rec.synergyTag.partner, "zh")} 强组合（${rec.synergyTag.winRate}%）`;
+      else if (reason.startsWith("Deny ")) reason = `封锁 ${rec.playerName || "对手"} 的招牌${rText}英雄`;
       else if (reason.includes("Pinches")) reason = `压缩对手${rText}剩余英雄池`;
       else if (reason.includes("opener priority")) reason = "对手高优先级一抢开局英雄";
       else if (reason.includes("comfort")) reason = `${rec.playerName || "选手"} 招牌熟练（${rText}）`;
@@ -225,7 +230,10 @@ export function localizeDraftEval(data: DraftEvalResponse, lang: Lang): DraftEva
     }
     if (lang === "ko") {
       let reason = rec.reason;
-      if (reason.startsWith("Deny ")) reason = `${rec.playerName || "상대"} 시그니처 ${rText} 픽 견제`;
+      if (reason.startsWith("Counters ") && rec.counterTag) reason = `${champNameInLang(rec.counterTag.enemy, "ko")} 카운터 (${rec.counterTag.winRate}% 승률)`;
+      else if (reason.startsWith("Pro duo") && rec.synergyTag) reason = `${champNameInLang(rec.synergyTag.partner, "ko")} 시너지 (${rec.synergyTag.winRate}% 승률)`;
+      else if (reason.startsWith("Breaks ") && rec.synergyTag) reason = `상대 ${champNameInLang(rec.synergyTag.partner, "ko")} 시너지 차단`;
+      else if (reason.startsWith("Deny ")) reason = `${rec.playerName || "상대"} 시그니처 ${rText} 픽 견제`;
       else if (reason.includes("comfort")) reason = `${rec.playerName || "선수"} 주력 숙련 픽 (${rText})`;
       else if (reason.includes("missing AP")) reason = "부족한 AP 딜링 보완";
       else if (reason.includes("frontline")) reason = "핵심 앞라인 탱커 보강";
