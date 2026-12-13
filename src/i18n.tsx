@@ -476,6 +476,8 @@ export const LanguageProvider: React.FC<{
 }> = ({ champions, children }) => {
   const [lang, setLangState] = useState<Lang>(() => {
     try {
+      const qp = new URLSearchParams(window.location.search).get("lang");
+      if (qp === "zh" || qp === "ko" || qp === "en") return qp;
       const saved = localStorage.getItem("fearlessdesk_lang");
       if (saved === "zh" || saved === "ko" || saved === "en") return saved;
       const nav = (navigator.language || "").toLowerCase();

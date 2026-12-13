@@ -6,6 +6,14 @@ dist/
 # TypeScript incremental build info
 *.tsbuildinfo
 
+# JetBrains WebStorm personal state (keep shared runConfigurations)
+.idea/*
+!.idea/runConfigurations/
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+
 # Sky's The Limit 2026 hackathon data: licensed, must not be committed
 stl-hackathon-2026-grid-starter/
 c9-grid-starter/

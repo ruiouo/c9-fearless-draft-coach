@@ -76,10 +76,57 @@ function AppShell({
   setScoutTeamId: (id: string) => void;
 }) {
   const { lang, setLang, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<TabId>("draft");
+  const initialParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const demoParam = initialParams.get("demo");
+  const tabParam = initialParams.get("tab");
+  const [activeTab, setActiveTab] = useState<TabId>(
+    tabParam === "scout" || tabParam === "replay" || tabParam === "draft" ? tabParam : "draft"
+  );
   const [seriesFormat, setSeriesFormat] = useState<3 | 5>(5);
-  const [activeGameIndex, setActiveGameIndex] = useState(0);
-  const [seriesGames, setSeriesGames] = useState<GameDraftState[]>(() => createEmptySeries(5));
+  const [activeGameIndex, setActiveGameIndex] = useState(demoParam === "g3" ? 2 : 0);
+  const [seriesGames, setSeriesGames] = useState<GameDraftState[]>(() => {
+    const base = createEmptySeries(5);
+    if (demoParam === "g3") {
+      base[0] = {
+        gameNumber: 1,
+        blueBans: ["Skarner", "Kalista", "Ahri", "Renekton", "Braum"],
+        redBans: ["Yone", "Maokai", "Jayce", "Leona", "Jhin"],
+        bluePicks: ["K'Sante", "Xin Zhao", "Azir", "Ezreal", "Rell"],
+        redPicks: ["Rumble", "Vi", "Orianna", "Varus", "Alistar"],
+        history: [],
+      };
+      base[1] = {
+        gameNumber: 2,
+        blueBans: ["Pantheon", "Ryze", "Miss Fortune", "Poppy", "Jax"],
+        redBans: ["Jarvan IV", "Viktor", "Ashe", "Karma", "Sion"],
+        bluePicks: ["Ambessa", "Wukong", "Taliyah", "Corki", "Rakan"],
+        redPicks: ["Gnar", "Sejuani", "Aurora", "Kai'Sa", "Nautilus"],
+        history: [],
+      };
+      base[2] = {
+        gameNumber: 3,
+        blueBans: ["Yone", "Skarner", "Kalista"],
+        redBans: ["Maokai", "Jayce", "Neeko"],
+        bluePicks: ["Sion", "Naafiri", "Ryze"],
+        redPicks: ["Gwen", "Jarvan IV", "Ahri"],
+        history: [
+          { side: "blue", type: "ban", champion: "Yone", blueWinProb: 51.8 },
+          { side: "red", type: "ban", champion: "Maokai", blueWinProb: 51.4 },
+          { side: "blue", type: "ban", champion: "Skarner", blueWinProb: 52.1 },
+          { side: "red", type: "ban", champion: "Jayce", blueWinProb: 51.7 },
+          { side: "blue", type: "ban", champion: "Kalista", blueWinProb: 52.4 },
+          { side: "red", type: "ban", champion: "Neeko", blueWinProb: 51.9 },
+          { side: "blue", type: "pick", champion: "Sion", blueWinProb: 53.2 },
+          { side: "red", type: "pick", champion: "Gwen", blueWinProb: 50.6 },
+          { side: "red", type: "pick", champion: "Jarvan IV", blueWinProb: 49.4 },
+          { side: "blue", type: "pick", champion: "Naafiri", blueWinProb: 52.1 },
+          { side: "blue", type: "pick", champion: "Ryze", blueWinProb: 54.0 },
+          { side: "red", type: "pick", champion: "Ahri", blueWinProb: 51.5 },
+        ],
+      };
+    }
+    return base;
+  });
 
   const blueTeam = useMemo(() => teams.find((tm) => tm.team_id === blueTeamId), [teams, blueTeamId]);
   const redTeam = useMemo(() => teams.find((tm) => tm.team_id === redTeamId), [teams, redTeamId]);
@@ -306,6 +353,13 @@ function AppShell({
       </header>
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4">
+        {health && !health.gridConnected && (
+          <div className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-400/35 text-amber-200 text-xs leading-relaxed">
+            <div className="font-bold text-amber-300 mb-1">Official GRID Data Repository Not Detected</div>
+            Clone <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300">stl-hackathon-2026-grid-starter</code> next to this project folder (or set <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300">STL_DATA_DIR</code>) and restart the server to load all 1,697 official GRID pro matches.
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">
             {error}

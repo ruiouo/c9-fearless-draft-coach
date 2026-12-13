@@ -6,6 +6,19 @@
 
 ---
 
+## Live Preview Screenshots
+
+### Hard Fearless Draft Room (Game 3 — 20 Champions Locked, Live Win Prob, Synergy/Counter Badges & 5v5 Role Matrix)
+![FearlessDesk C9 — Game 3 Hard Fearless Draft Room](docs/screenshots/01-fearless-draft-g3.png)
+
+### Macro Scouting Cockpit (What-If Target Ban Stress Test, Summoner's Rift Pressure Map & Macro DNA)
+![FearlessDesk C9 — Macro Scout, What-If Ban Lab & Tactical Rift Map](docs/screenshots/02-macro-scout.png)
+
+### Official GRID Head-to-Head Series Archive & Game 3+ Branching
+![FearlessDesk C9 — Official GRID Series Archive](docs/screenshots/03-series-archive.png)
+
+---
+
 ## Key Features
 
 ### 1. Broadcast-Grade BO3 / BO5 Hard Fearless Draft Room
