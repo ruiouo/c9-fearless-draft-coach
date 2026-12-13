@@ -1,0 +1,22 @@
+﻿node_modules/
+dist/
+.env
+.env.local
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+c9-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+.grid-cache/
+
+# Temp / Logs / OS
+*.log
+.DS_Store
+Thumbs.db
