@@ -24,9 +24,9 @@ export const TacticalRiftMap: React.FC<TacticalRiftMapProps> = ({ teamName, macr
             <Compass className="w-4 h-4" />
             {t("riftMapTitle")}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">{t("riftMapSub")}</p>
+          <p className="text-sm text-slate-400 mt-0.5">{t("riftMapSub")}</p>
         </div>
-        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 shrink-0">
+        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 shrink-0">
           {macro.playstyleTag}
         </span>
       </div>
@@ -172,7 +172,7 @@ export const TacticalRiftMap: React.FC<TacticalRiftMapProps> = ({ teamName, macr
           </g>
         </svg>
 
-        <div className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] text-slate-300 font-semibold">
+        <div className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-xs text-slate-300 font-semibold">
           {teamName} · n={macro.gamesAnalyzed}g
         </div>
       </div>

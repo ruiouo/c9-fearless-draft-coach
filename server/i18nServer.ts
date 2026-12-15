@@ -255,6 +255,25 @@ export function formatLocalizedBrief(
   redReport: TeamScoutingReport | null
 ): string {
   const c = (name: string) => champNameInLang(name, lang);
+  if (lang === "ko") {
+    const result = localizeDraftEval(evalRes, lang);
+    const scout = redReport && localizeScoutingReport(redReport, lang);
+    const list = (names: string[]) => names.map(c).join(", ") || "없음";
+    return [
+      `# FearlessDesk C9 — 피어리스 밴픽 브리핑 · ${req.gameNumber}세트`,
+      `블루 ${blueName} ${result.blueWinProb}% vs 레드 ${redName} ${result.redWinProb}%`,
+      `- 블루 밴 ${list(req.blueBans)} / 픽 ${list(req.bluePicks)}`,
+      `- 레드 밴 ${list(req.redBans)} / 픽 ${list(req.redPicks)}`,
+      `- 이전 세트 사용 챔피언 ${list(req.fearlessLocked)}`,
+      "## 추천 " + (req.activeTurnType === "ban" ? "밴" : "픽"),
+      ...result.recommendations.map(r => `- ${c(r.champion)} (${roleLabel(r.role, lang)}) — ${r.reason}`),
+      "## 남은 챔피언 풀",
+      ...[...result.bluePoolDepth, ...result.redPoolDepth].map(d =>
+        `- ${d.playerName} (${d.remainingProven}/${d.totalProven}) — ${list(d.topRemaining)}`),
+      "## 상대 팀 분석",
+      ...(scout?.insights || []).map(i => `- ${i.title} — ${i.action}`),
+    ].join("\n");
+  }
   if (lang === "zh") {
     const locEval = localizeDraftEval(evalRes, "zh");
     const locRed = redReport ? localizeScoutingReport(redReport, "zh") : null;

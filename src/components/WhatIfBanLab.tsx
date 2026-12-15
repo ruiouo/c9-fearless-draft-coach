@@ -1,3 +1,4 @@
+import { readJson } from "../api";
 ﻿import React, { useEffect, useState } from "react";
 import { ArrowRight, Ban, FlaskConical, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { WhatIfBanResponse } from "../types";
@@ -13,6 +14,7 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
   const { lang, t, champName, roleLabel } = useI18n();
   const [selectedBans, setSelectedBans] = useState<string[]>([]);
   const [data, setData] = useState<WhatIfBanResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Reset selected bans when switching team
@@ -24,15 +26,20 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
     if (!teamId) return;
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
     const params = new URLSearchParams({ lang });
     if (selectedBans.length > 0) params.set("bans", selectedBans.join(","));
 
     fetch(`/api/whatif/${teamId}?${params.toString()}`)
-      .then((r) => r.json())
+      .then(readJson)
       .then((res: WhatIfBanResponse) => {
         if (!cancelled) setData(res);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -56,8 +63,10 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
     });
   };
 
+  if (failed) return <p role="alert">{t("requestFailed")}</p>;
   if (!data) return null;
 
+  const comparable = data.withTargets.games > 0 && data.withoutTargets.games > 0;
   const isEffectiveBan = data.winRateDelta < 0;
 
   return (
@@ -68,14 +77,14 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
             <FlaskConical className="w-4 h-4 text-indigo-400" />
             {t("whatIfTitle")} — {data.teamName}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">{t("whatIfSub")}</p>
+          <p className="text-sm text-slate-400 mt-0.5">{t("whatIfSub")}</p>
         </div>
 
         <div className="flex items-center gap-2">
           {selectedBans.length > 0 && (
             <button
               onClick={() => setSelectedBans([])}
-              className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
+              className="px-2.5 py-1.5 rounded-lg text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
             >
               {t("clearSelection")}
             </button>
@@ -113,7 +122,7 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
                   <span>{champName(cand.champion)}</span>
                   {isSelected && <Ban className="w-3 h-3 text-rose-400" />}
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-xs text-slate-400">
                   {cand.gamesWith}g · {cand.winRateWith}%{" "}
                   <span className={cand.winRateDrop > 0 ? "text-emerald-400 font-bold" : "text-slate-500"}>
                     ({cand.winRateDrop > 0 ? `-${cand.winRateDrop}%` : `+${Math.abs(cand.winRateDrop)}%`})
@@ -130,12 +139,12 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
         {/* Split Comparison */}
         <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="bg-slate-900/85 border border-slate-800 rounded-xl p-3">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{t("withTargetPicks")}</div>
-            <div className="text-2xl font-black text-slate-100 mt-1 tabular-nums">{data.withTargets.winRate}%</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">{t("withTargetPicks")}</div>
+            <div className="text-2xl font-black text-slate-100 mt-1 tabular-nums">{data.withTargets.games ? data.withTargets.winRate + "%" : "—"}</div>
+            <div className="text-sm text-slate-400 mt-0.5">
               {data.withTargets.wins}W-{data.withTargets.games - data.withTargets.wins}L (n={data.withTargets.games}g)
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1">
               G1: {data.withTargets.g1Games}g · G2+: {data.withTargets.g2PlusGames}g
             </div>
           </div>
@@ -147,43 +156,43 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
                 : "bg-amber-500/10 border-amber-400/35"
             }`}
           >
-            <div className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold flex items-center justify-between">
+            <div className="text-xs uppercase tracking-wider text-slate-300 font-semibold flex items-center justify-between">
               <span>{t("whenDenied")}</span>
-              {isEffectiveBan ? (
+              {!comparable ? null : isEffectiveBan ? (
                 <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
               ) : (
                 <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
               )}
             </div>
             <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-black text-slate-100 tabular-nums">{data.withoutTargets.winRate}%</span>
+              <span className="text-2xl font-black text-slate-100 tabular-nums">{data.withoutTargets.games ? data.withoutTargets.winRate + "%" : "—"}</span>
               <span
                 className={`text-xs font-black px-1.5 py-0.5 rounded ${
                   isEffectiveBan ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
                 }`}
               >
-                {data.winRateDelta > 0 ? `+${data.winRateDelta}%` : `${data.winRateDelta}%`}
+                {!comparable ? "—" : data.winRateDelta > 0 ? `+${data.winRateDelta}%` : `${data.winRateDelta}%`}
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-sm text-slate-400 mt-0.5">
               {data.withoutTargets.wins}W-{data.withoutTargets.games - data.withoutTargets.wins}L (n={data.withoutTargets.games}g)
             </div>
-            <div className="text-[10px] text-slate-400 mt-1">{t("wrDropLabel")}</div>
+            <div className="text-xs text-slate-400 mt-1">{t("wrDropLabel")}</div>
           </div>
 
           <div className="bg-slate-900/85 border border-slate-800 rounded-xl p-3">
-            <div className="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">{t("fearlessG25Denied")}</div>
-            <div className="text-2xl font-black text-indigo-200 mt-1 tabular-nums">{data.withoutTargets.g2PlusWinRate}%</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">n={data.withoutTargets.g2PlusGames}g (G2–G5)</div>
-            <div className="text-[10px] text-slate-500 mt-1">
-              Δ vs comfort: {data.fearlessImpactDelta > 0 ? `+${data.fearlessImpactDelta}%` : `${data.fearlessImpactDelta}%`}
+            <div className="text-xs uppercase tracking-wider text-indigo-300 font-semibold">{t("fearlessG25Denied")}</div>
+            <div className="text-2xl font-black text-indigo-200 mt-1 tabular-nums">{data.withoutTargets.g2PlusGames ? data.withoutTargets.g2PlusWinRate + "%" : "—"}</div>
+            <div className="text-sm text-slate-400 mt-0.5">n={data.withoutTargets.g2PlusGames}g (G2–G5)</div>
+            <div className="text-xs text-slate-500 mt-1">
+              {t("vsTargets")} { !comparable || !data.withoutTargets.g2PlusGames ? "—" : data.fearlessImpactDelta > 0 ? `+${data.fearlessImpactDelta}%` : `${data.fearlessImpactDelta}%`}
             </div>
           </div>
         </div>
 
         {/* Predicted Opponent Fallback Champions */}
         <div className="lg:col-span-5 bg-slate-900/85 border border-slate-800 rounded-xl p-3">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
+          <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">
             {t("predictedFallbacks")}
           </div>
           <div className="space-y-1.5">
@@ -192,13 +201,13 @@ export const WhatIfBanLab: React.FC<WhatIfBanLabProps> = ({ teamId, onSendBansTo
                 <div className="flex items-center gap-2 min-w-0">
                   <ChampAvatar name={fb.champion} slug={fb.slug} role={fb.role} size="xs" />
                   <span className="font-semibold text-slate-200 truncate">{champName(fb.champion)}</span>
-                  <span className="text-[10px] text-slate-500">{roleLabel(fb.role)}</span>
+                  <span className="text-xs text-slate-500">{roleLabel(fb.role)}</span>
                 </div>
                 <div className="shrink-0 tabular-nums">
                   <span className={fb.winRate < 50 ? "text-emerald-400 font-bold" : "text-rose-300 font-bold"}>
                     {fb.winRate}%
                   </span>
-                  <span className="text-[10px] text-slate-500 ml-1">({fb.games}g)</span>
+                  <span className="text-xs text-slate-500 ml-1">({fb.games}g)</span>
                 </div>
               </div>
             ))}

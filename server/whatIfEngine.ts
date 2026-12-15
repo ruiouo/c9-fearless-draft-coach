@@ -68,7 +68,9 @@ export function computeWhatIfBanImpact(
   const team = store.teamById.get(teamId);
   if (!team) return null;
 
-  const games = getTeamGames(store, teamId);
+  const games = getTeamGames(store, teamId).filter(g =>
+    store.rostersByGame.get(g.game_id)?.some(r => r.team_id === teamId)
+  );
   const totalGames = games.length;
   const g1Total = games.filter((g) => g.game_number === 1).length || 1;
 
@@ -104,6 +106,7 @@ export function computeWhatIfBanImpact(
         if (g.winner_team_id === teamId) woWins++;
       }
     }
+    if (!woGames) continue;
     const wrWith = pct(st.wins, st.games);
     const wrWithout = pct(woWins, woGames);
     const drop = round1(wrWith - wrWithout);
@@ -130,7 +133,7 @@ export function computeWhatIfBanImpact(
   const topCandidates = candidates.slice(0, 8);
   const selectedBans =
     requestedBans.length > 0
-      ? requestedBans.slice(0, 3)
+      ? [...new Set(requestedBans)].slice(0, 3)
       : topCandidates[0]
       ? [topCandidates[0].champion]
       : [];
@@ -185,8 +188,8 @@ export function computeWhatIfBanImpact(
   const withWR = pct(withWins, withGames);
   const withoutWR = pct(withoutWins, withoutGames);
   const withoutG2WR = pct(withoutG2PlusWins, withoutG2Plus);
-  const winRateDelta = round1(withoutWR - withWR);
-  const fearlessImpactDelta = round1(withoutG2WR - withWR);
+  const winRateDelta = withGames && withoutGames ? round1(withoutWR - withWR) : 0;
+  const fearlessImpactDelta = withGames && withoutG2Plus ? round1(withoutG2WR - withWR) : 0;
 
   const fallbacks: WhatIfFallbackPick[] = [...fallbackAgg.entries()]
     .map(([champion, st]) => ({
@@ -201,28 +204,14 @@ export function computeWhatIfBanImpact(
     .slice(0, 5);
 
   const banLabels = selectedBans.map((b) => champNameInLang(b, lang));
-  const fbTop = fallbacks[0];
-  const fbLabel = fbTop ? champNameInLang(fbTop.champion, lang) : "";
-
-  let summary = "";
-  if (lang === "zh") {
-    const banStr = banLabels.join(" + ");
-    if (winRateDelta < 0) {
-      summary = `${team.name} 拿到【${banStr}】时胜率高达 ${withWR}%（${withGames} 局）；一旦被我方封锁，其整体胜率骤降 ${Math.abs(winRateDelta)}%（跌至 ${withoutWR}%），全局 BP 第 2–5 局胜率降至 ${withoutG2WR}%${fbTop ? `，被迫退回替补英雄 ${fbLabel}（${fbTop.winRate}% 胜率）` : ""}。建议一轮优先禁用！`;
-    } else {
-      summary = `${team.name} 拿到【${banStr}】时胜率为 ${withWR}%（${withGames} 局），被禁用后胜率为 ${withoutWR}%（变动 +${winRateDelta}%），说明对手该位置储备较深${fbTop ? `（替补常选 ${fbLabel}，${fbTop.winRate}% 胜率）` : ""}，建议改用放给对手或针对更薄弱的分路。`;
-    }
-  } else if (lang === "ko") {
-    const banStr = banLabels.join(" + ");
-    summary = `${team.name}은(는) [${banStr}] 보유 시 승률 ${withWR}% (${withGames}경기)이며, 차단 시 승률이 ${withoutWR}% (${winRateDelta >= 0 ? "+" : ""}${winRateDelta}%)로 변동됩니다. 피어리스 2~5세트 승률은 ${withoutG2WR}%입니다.`;
-  } else {
-    const banStr = banLabels.join(" + ");
-    if (winRateDelta < 0) {
-      summary = `${team.name} wins ${withWR}% of games with ${banStr} (n=${withGames}). When denied, their overall win rate drops by ${Math.abs(winRateDelta)}% to ${withoutWR}%, and their Fearless Game 2–5 win rate sits at ${withoutG2WR}%${fbTop ? `, forcing fallbacks like ${fbLabel} (${fbTop.winRate}% WR)` : ""}. High-value early ban target.`;
-    } else {
-      summary = `${team.name} posts ${withWR}% WR with ${banStr} (n=${withGames}) vs ${withoutWR}% without (+${winRateDelta}%). They adapt well when denied${fbTop ? ` (pivoting to ${fbLabel} at ${fbTop.winRate}% WR)` : ""} — consider saving Phase 1 bans for higher-leverage pinch targets.`;
-    }
-  }
+  const targets = banLabels.join(" + ");
+  const summary = !withGames || !withoutGames
+    ? { en: "Insufficient games to compare both groups.", zh: "对照样本不足，无法比较。", ko: "두 그룹을 비교할 경기 수가 부족합니다." }[lang]
+    : {
+        en: `${team.name} picked ${targets} (any) in ${withGames} games (${withWR}% WR) and none in ${withoutGames} (${withoutWR}% WR). Absence does not establish a ban effect.`,
+        zh: `${team.name} 选用 ${targets} 中至少一位时胜率为 ${withWR}%（${withGames} 局），均未选用时为 ${withoutWR}%（${withoutGames} 局）。差异不能直接归因于禁用。`,
+        ko: `${team.name}의 ${targets} 중 하나 이상 선택 시 승률은 ${withWR}%(${withGames}경기), 미선택 시 ${withoutWR}%(${withoutGames}경기)입니다. 차이를 밴 효과로 단정할 수 없습니다.`,
+      }[lang];
 
   return {
     teamId,

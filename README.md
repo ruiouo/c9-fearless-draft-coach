@@ -30,7 +30,7 @@
 - **One-Click Coach Brief Export**: Generates and downloads a structured Markdown tactical brief (`.md`) ready for pre-game team huddles.
 
 ### 2. Automated Macro Scouting, What-If Ban Lab & Tactical Rift Map
-- **What-If Target Ban Stress Test (`WhatIfBanLab`)**: Click 1–3 opponent signature champions to run a real GRID counterfactual split — instantly measuring opponent winrate *with* vs. *without* those picks (including Fearless Game 2–5 drop-off and predicted fallback champions), with one-click **`Send Bans to Draft Room`** injection.
+- **What-If Target Ban Stress Test (`WhatIfBanLab`)**: Click 1–3 opponent signature champions to run a historical pick-split comparison — measuring opponent winrate in games *with* vs. *without* those picks (including Fearless Game 2–5 splits and observed fallback champions, while marking unavailable sample splits as `N/A`), with one-click **`Send Bans to Draft Room`** injection.
 - **Summoner's Rift Early Pressure Map (`TacticalRiftMap`)**: Interactive SVG tactical map visualizing Void Grub / Rift Herald / Dragon pit control heat glow, Baron control rate, and Top/Mid/Bot turret plate pressure shares.
 - **Head-to-Head Macro DNA Comparison**: Side-by-side tug-of-war telemetry bars pitting **Cloud9 Kia** directly against any scouted opponent across 6 core macro KPIs.
 - **Data-Backed "How to Win" Anti-Strat Blueprints & Fearless Depth Curve**: Auto-synthesizes prioritized coaching actions citing exact sample sizes (`n=games`) alongside Game 1 → Game 4–5 Fearless winrate curves and 5-man active roster champion pools.
@@ -92,10 +92,11 @@
   ```
   *(Or set `STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter`.)*
 
-### Build & Launch
+### Build, Test & Launch
 ```bash
 npm install
-npm run build
+npm test      # 13 synthetic engine/analytics unit tests (zero GRID data required)
+npm run build # TypeScript strict check + Vite production bundle
 npm start
 ```
 Open **`http://localhost:3001`** (or `npm run dev` for hot-reload on port `5173`).

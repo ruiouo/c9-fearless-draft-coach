@@ -18,7 +18,7 @@ import {
   evaluateActiveMatchups,
   findBestCounter,
   findBestSynergy,
-  getSynergyIndex,
+  getSynergyIndex, duoKey, vsKey,
 } from "./synergyEngine.ts";
 
 export interface PlayerPoolEntry {
@@ -165,7 +165,7 @@ export function getTeamGames(store: GridDataStore, teamId: string, patch?: strin
     .filter((g) => {
       const involved = g.team1_id === teamId || g.team2_id === teamId;
       if (!involved) return false;
-      if (patch && patch !== "all" && g.patch !== patch) return false;
+      if (patch && patch !== "all" && g.patch?.trim() !== patch) return false;
       return true;
     })
     .sort((a, b) => a.started_at.localeCompare(b.started_at));
@@ -343,8 +343,16 @@ export async function buildTeamScoutingReport(
 
   const telemetryResults: ParsedSeriesTelemetry[] = [];
   for (const sid of targetSeriesIds) {
-    const t = await store.getSeriesTelemetry(sid);
-    if (t) telemetryResults.push(t);
+    const telemetry = await store.getSeriesTelemetry(sid).catch((error: unknown) => {
+      console.warn("Skipping unreadable series", sid, error);
+      return null;
+    });
+    if (!telemetry || !Array.isArray(telemetry.games)) continue;
+    const eligible = allTeamGames.filter(game => game.series_id === sid);
+    const games = telemetry.games.filter(g => eligible.some(record =>
+      g.gameId ? record.game_id === g.gameId : record.game_number === g.gameNumber
+    ));
+    telemetryResults.push({ ...telemetry, games });
   }
   const telemetryBySeries = new Map(telemetryResults.map((t) => [t.seriesId, t]));
 
@@ -636,7 +644,7 @@ export async function buildTeamScoutingReport(
   const recentSeries: RecentSeriesSummary[] = [];
   for (const sid of seriesOrder.slice(0, 12)) {
     const sMeta = store.seriesById.get(sid);
-    const sGames = store.gamesBySeries.get(sid) || [];
+    const sGames = allTeamGames.filter(game => game.series_id === sid);
     if (!sGames.length) continue;
 
     const firstG = sGames[0];
@@ -734,6 +742,7 @@ export async function buildTeamScoutingReport(
 // ============================================================
 
 export interface DraftEvalRequest {
+  patch?: string;
   blueTeamId: string;
   redTeamId: string;
   gameNumber: number;
@@ -784,6 +793,9 @@ export interface DraftRecommendation {
 }
 
 export interface DraftEvalResponse {
+  activePatch: string;
+  samples: Record<string, [number, number]>;
+  fallbackTeams: string[];
   blueWinProb: number;
   redWinProb: number;
   factors: Array<{ label: string; delta: number; detail: string }>;
@@ -958,13 +970,52 @@ function getTeamComfortForChamp(
   return best;
 }
 
+export function discoverPatches(store: GridDataStore) {
+  const counts = new Map<string, number>();
+  for (const game of store.games) {
+    const patch = game.patch?.trim();
+    if (patch && !/^(unknown|all|latest)$/i.test(patch))
+      counts.set(patch, (counts.get(patch) ?? 0) + 1);
+  }
+  const patches = [...counts.keys()].sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  return { patches, latestPatch: patches[0] ?? null, countsByPatch: Object.fromEntries(counts) };
+}
+
+export function draftScope(store: GridDataStore, req: DraftEvalRequest) {
+  const { latestPatch, countsByPatch } = discoverPatches(store);
+  const activePatch = req.patch === "latest" ? latestPatch ?? "all" : req.patch || "all";
+  const count = activePatch === "all" ? store.games.length : Object.hasOwn(countsByPatch, activePatch) ? countsByPatch[activePatch] : 0;
+  const patch = count ? activePatch : "all";
+  const samples: DraftEvalResponse["samples"] = { GRID: [count, store.games.length] };
+  const fallbackTeams: string[] = [];
+  function options(id: string, side: string) {
+    const games = getTeamGames(store, id);
+    const n = activePatch === "all" ? games.length : games.filter(g => g.patch?.trim() === activePatch).length;
+    samples[side] = [n, games.length];
+    if (!n && games.length) fallbackTeams.push(side);
+    return { patch: n ? patch : "all", telemetrySeriesLimit: 10 };
+  }
+  return { activePatch, patch, samples, fallbackTeams,
+    blue: options(req.blueTeamId, "B"), red: options(req.redTeamId, "R") };
+}
+
+export function patchSummary(result: DraftEvalResponse, lang = "en") {
+  const [label, all, fallback] = lang === "zh" ? ["比赛版本", "全部版本", "使用全部版本"] :
+    lang === "ko" ? ["경기 패치", "전체 패치", "전체 패치 사용"] :
+    ["Match Patch", "All Patches", "Using all patches"];
+  const counts = Object.entries(result.samples).map(([key, [n, total]]) => key + " n=" + n + "/" + total);
+  return "**" + label + " / " + all + "** " + (result.activePatch === "all" ? all : result.activePatch)
+    + " · " + counts.join(" · ") + (result.fallbackTeams.length ? " · " + fallback + " " + result.fallbackTeams.join(", ") : "");
+}
+
 export async function evaluateDraft(
   store: GridDataStore,
   req: DraftEvalRequest
 ): Promise<DraftEvalResponse> {
+  const scope = draftScope(store, req);
   const [blueReport, redReport] = await Promise.all([
-    buildTeamScoutingReport(store, req.blueTeamId, { telemetrySeriesLimit: 10 }),
-    buildTeamScoutingReport(store, req.redTeamId, { telemetrySeriesLimit: 10 }),
+    buildTeamScoutingReport(store, req.blueTeamId, scope.blue),
+    buildTeamScoutingReport(store, req.redTeamId, scope.red),
   ]);
 
   const blueRoster = blueReport?.roster || [];
@@ -1054,7 +1105,21 @@ export async function evaluateDraft(
   });
 
   // 6. Real GRID Duo Synergy & Direct Matchup Counter Engine (1,697 pro games)
-  const synIndex = getSynergyIndex(store);
+  const synIndex = getSynergyIndex(store, scope.patch);
+  if (scope.activePatch !== "all") {
+    const overall = getSynergyIndex(store);
+    const addPair = (a: string, b: string, duo: boolean) => {
+      const key = duo ? duoKey(a, b) : vsKey(a, b);
+      const map = duo ? "duoMap" : "vsMap";
+      scope.samples[a + (duo ? " + " : " × ") + b] = [
+        scope.samples.GRID[0] ? synIndex[map].get(key)?.games ?? 0 : 0,
+        overall[map].get(key)?.games ?? 0,
+      ];
+    };
+    for (const team of [req.bluePicks, req.redPicks])
+      team.forEach((a, i) => team.slice(i + 1).forEach(b => addPair(a, b, true)));
+    req.bluePicks.forEach(a => req.redPicks.forEach(b => addPair(a, b, false)));
+  }
   const activeMatchups = evaluateActiveMatchups(synIndex, req.bluePicks, req.redPicks);
   factors.push({
     label: "GRID Synergy & Counters",
@@ -1083,7 +1148,9 @@ export async function evaluateDraft(
 
   for (const ch of availableChamps) {
     const meta = getChampionMeta(ch.name);
-    const metaPopularity = Math.min(15, ch.games_played / 30);
+    const picks = scope.patch === "all" ? ch.games_played : synIndex.champBase.get(ch.name)?.games ?? 0;
+    const metaPopularity = scope.patch === "all" ? Math.min(15, picks / 30)
+      : Math.min(15, 50 * picks / Math.max(1, synIndex.totalGames));
 
     if (req.activeTurnType === "ban") {
       const oppComfort = getTeamComfortForChamp(oppRoster, ch.name);
@@ -1141,7 +1208,7 @@ export async function evaluateDraft(
           winRateDelta: round1(Math.min(5.2, Math.max(0.6, score / 16))),
           playerName: oppComfort?.playerName,
           reason: reasons[0] || "High pro-meta contest rate",
-          evidence: evidenceParts.join(" · ") || `${ch.games_played} pro picks in GRID dataset`,
+          evidence: evidenceParts.join(" · ") || `${picks} pro picks in GRID dataset`,
           tags: meta.tags.slice(0, 2),
           synergyTag: enemyDuo,
           counterTag: null,
@@ -1227,7 +1294,7 @@ export async function evaluateDraft(
         winRateDelta: round1(Math.min(5.8, Math.max(0.5, score / 15))),
         playerName: ourComfort?.playerName,
         reason: reasons[0] || `Strong ${openRole} meta fit (${meta.tags[0] || "Balanced"})`,
-        evidence: evidenceParts.join(" · ") || `${ch.games_played} pro picks · ${meta.damage} ${openRole}`,
+        evidence: evidenceParts.join(" · ") || `${picks} pro picks · ${meta.damage} ${openRole}`,
         tags: meta.tags.slice(0, 2),
         synergyTag: bestSyn,
         counterTag: bestCounter,
@@ -1238,6 +1305,7 @@ export async function evaluateDraft(
   scored.sort((a, b) => b.score - a.score);
 
   return {
+    activePatch: scope.activePatch, samples: scope.samples, fallbackTeams: scope.fallbackTeams,
     blueWinProb,
     redWinProb,
     factors,
@@ -1262,9 +1330,10 @@ export async function generateCoachBriefMarkdown(
   store: GridDataStore,
   req: DraftEvalRequest
 ): Promise<{ markdown: string }> {
+  const scope = draftScope(store, req);
   const [blueReport, redReport, evalRes] = await Promise.all([
-    buildTeamScoutingReport(store, req.blueTeamId, { telemetrySeriesLimit: 10 }),
-    buildTeamScoutingReport(store, req.redTeamId, { telemetrySeriesLimit: 10 }),
+    buildTeamScoutingReport(store, req.blueTeamId, scope.blue),
+    buildTeamScoutingReport(store, req.redTeamId, scope.red),
     evaluateDraft(store, req),
   ]);
 
@@ -1274,6 +1343,7 @@ export async function generateCoachBriefMarkdown(
   const lines: string[] = [
     `# FearlessDesk C9 — Coach Matchup & Draft Brief`,
     ``,
+    patchSummary(evalRes),
     `**Matchup:** ${blueName} (Blue) vs ${redName} (Red) · **Game ${req.gameNumber} (Fearless Draft)**`,
     `**Live Win Projection:** ${blueName} **${evalRes.blueWinProb}%** — **${evalRes.redWinProb}%** ${redName}`,
     ``,

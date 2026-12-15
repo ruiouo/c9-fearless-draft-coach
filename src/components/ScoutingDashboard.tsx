@@ -1,3 +1,4 @@
+import { readJson } from "../api";
 ﻿import React, { useEffect, useState } from "react";
 import {
   Ban,
@@ -58,6 +59,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
   const [patch, setPatch] = useState("all");
   const [report, setReport] = useState<TeamScoutingReport | null>(null);
   const [comparison, setComparison] = useState<TeamComparisonResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -68,10 +70,12 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
     if (!selectedTeamId) return;
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
+    setReport(null); setComparison(null);
     const compareBlue = blueTeamId === selectedTeamId ? "47351" : blueTeamId;
     Promise.all([
-      fetch(`/api/scout/${selectedTeamId}?patch=${encodeURIComponent(patch)}&limit=14&lang=${lang}`).then((r) => r.json()),
-      fetch(`/api/compare?blueTeamId=${compareBlue}&redTeamId=${selectedTeamId}&lang=${lang}`).then((r) => r.json()),
+      fetch(`/api/scout/${selectedTeamId}?patch=${encodeURIComponent(patch)}&limit=14&lang=${lang}`).then(readJson),
+      fetch(`/api/compare?blueTeamId=${compareBlue}&redTeamId=${selectedTeamId}&lang=${lang}`).then(readJson),
     ])
       .then(([scoutData, compData]) => {
         if (!cancelled) {
@@ -79,7 +83,11 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
           if (compData?.blue && compData?.red) setComparison(compData);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -100,6 +108,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
     return cat;
   };
 
+  if (failed) return <p role="alert">{t("requestFailed")}</p>;
   if (loading && !report) {
     return (
       <div className="esports-card rounded-2xl p-14 text-center text-slate-400">
@@ -129,7 +138,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
       {/* Quick Team & Patch Bar */}
       <div className="esports-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] uppercase tracking-wider font-bold text-slate-400 mr-1">{t("quickScout")}</span>
+          <span className="text-sm uppercase tracking-wider font-bold text-slate-400 mr-1">{t("quickScout")}</span>
           {quickTeams.map((tm) => (
             <button
               key={tm.team_id}
@@ -178,56 +187,56 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
           {/* Headline KPI Row */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="esports-card rounded-2xl p-4 border-t-2 border-t-sky-400/70">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-sky-400" /> {t("overallRecord")}
               </div>
               <div className="text-3xl font-black text-slate-100 mt-1 tabular-nums">{report.record.winRate}%</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-sm text-slate-400 mt-0.5">
                 {report.record.wins}W - {report.record.games - report.record.wins}L ({report.record.games} {t("validGames")})
               </div>
             </div>
 
             <div className="esports-card rounded-2xl p-4 border-t-2 border-t-indigo-400/70">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">{t("sideSplit")}</div>
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-bold">{t("sideSplit")}</div>
               <div className="mt-1.5 flex items-baseline gap-2 tabular-nums">
                 <span className="text-2xl font-black text-sky-400">{report.record.blueWinRate}%</span>
                 <span className="text-xs text-slate-500">vs</span>
                 <span className="text-2xl font-black text-rose-400">{report.record.redWinRate}%</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-sm text-slate-400 mt-0.5">
                 {t("blue")} ({report.record.blueGames}g) · {t("red")} ({report.record.redGames}g)
               </div>
             </div>
 
             <div className="esports-card rounded-2xl p-4 border-t-2 border-t-emerald-400/70">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5 text-emerald-400" /> {t("macroIdentity")}
               </div>
               <div className="text-sm font-black text-emerald-300 mt-2 leading-snug">{report.macro.playstyleTag}</div>
-              <div className="text-[11px] text-slate-400 mt-1">
+              <div className="text-sm text-slate-400 mt-1">
                 {report.macro.avgDurationMin}m · {report.macro.gamesAnalyzed} {t("telemetryGames")}
               </div>
             </div>
 
             <div className="esports-card rounded-2xl p-4 border-t-2 border-t-amber-400/70">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">{t("earlyObjectives")}</div>
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-bold">{t("earlyObjectives")}</div>
               <div className="mt-1.5 flex items-baseline gap-2 tabular-nums">
                 <span className="text-2xl font-black text-amber-300">{report.macro.firstVoidGrubRate}%</span>
-                <span className="text-[10px] text-slate-500">{t("grub")}</span>
+                <span className="text-xs text-slate-500">{t("grub")}</span>
                 <span className="text-2xl font-black text-cyan-300">{report.macro.firstDragonRate}%</span>
-                <span className="text-[10px] text-slate-500">{t("drake")}</span>
+                <span className="text-xs text-slate-500">{t("drake")}</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-sm text-slate-400 mt-0.5">
                 {t("firstBlood")} {report.macro.firstBloodRate}% · {t("herald")} {report.macro.firstHeraldRate}%
               </div>
             </div>
 
             <div className="esports-card rounded-2xl p-4 border-t-2 border-t-violet-400/70">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">{t("tempoVision")}</div>
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-bold">{t("tempoVision")}</div>
               <div className="text-2xl font-black text-slate-100 mt-1 tabular-nums">
                 {report.macro.avgGoldDiff >= 0 ? `+${report.macro.avgGoldDiff}` : report.macro.avgGoldDiff}g
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-sm text-slate-400 mt-0.5">
                 {report.macro.avgVisionPerMin} vis/m · {t("baron")} {report.macro.baronControlRate}%
               </div>
             </div>
@@ -253,10 +262,10 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                       <Swords className="w-4 h-4 text-sky-400" />
                       {t("macroDnaTitle")}
                     </h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">{t("macroDnaSub")}</p>
+                    <p className="text-sm text-slate-400 mt-0.5">{t("macroDnaSub")}</p>
                   </div>
                   {comparison && (
-                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <div className="flex items-center gap-2 text-sm font-bold">
                       <span className="text-sky-400">{comparison.blue.name}</span>
                       <span className="text-slate-600">vs</span>
                       <span className="text-rose-400">{comparison.red.name}</span>
@@ -275,7 +284,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                           <span className={blueWins ? "font-black text-sky-300" : "font-semibold text-slate-400"}>
                             {row.blue}{row.suffix}
                           </span>
-                          <span className="text-[11px] font-semibold text-slate-300">{row.label}</span>
+                          <span className="text-sm font-semibold text-slate-300">{row.label}</span>
                           <span className={!blueWins ? "font-black text-rose-300" : "font-semibold text-slate-400"}>
                             {row.red}{row.suffix}
                           </span>
@@ -294,15 +303,15 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
 
               <div className="grid grid-cols-3 gap-2 pt-3 mt-4 border-t border-slate-800/80 text-xs">
                 <div className="bg-slate-900/75 rounded-xl p-2.5 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t("avgGrubs")}</div>
+                  <div className="text-xs text-slate-400">{t("avgGrubs")}</div>
                   <div className="text-sm font-black text-amber-300 tabular-nums">{report.macro.avgVoidGrubs} {t("perGame")}</div>
                 </div>
                 <div className="bg-slate-900/75 rounded-xl p-2.5 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t("avgDragons")}</div>
+                  <div className="text-xs text-slate-400">{t("avgDragons")}</div>
                   <div className="text-sm font-black text-cyan-300 tabular-nums">{report.macro.avgDragons} {t("perGame")}</div>
                 </div>
                 <div className="bg-slate-900/75 rounded-xl p-2.5 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t("firstTower")}</div>
+                  <div className="text-xs text-slate-400">{t("firstTower")}</div>
                   <div className="text-sm font-black text-emerald-300 tabular-nums">{report.macro.firstTowerRate}%</div>
                 </div>
               </div>
@@ -316,7 +325,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                 <Crosshair className="w-4 h-4" />
                 {t("antiStratTitle")} {report.team.name}
               </h3>
-              <span className="text-[11px] text-slate-400">{t("antiStratSub")}</span>
+              <span className="text-sm text-slate-400">{t("antiStratSub")}</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {report.insights.map((ins) => (
@@ -326,11 +335,11 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                      <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
                         {catLabel(ins.category)}
                       </span>
                       <span
-                        className={`text-[10px] font-black px-2 py-0.5 rounded ${
+                        className={`text-xs font-black px-2 py-0.5 rounded ${
                           ins.priority === "HIGH"
                             ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
                             : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
@@ -360,7 +369,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                     <TrendingDown className="w-4 h-4 text-amber-400" />
                     {t("fearlessCurve")}
                   </h3>
-                  <span className="text-[11px] text-slate-400">{t("wrAndUnique")}</span>
+                  <span className="text-sm text-slate-400">{t("wrAndUnique")}</span>
                 </div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
@@ -387,9 +396,9 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
               <div className="mt-2 grid grid-cols-4 gap-2 text-center">
                 {splitChartData.map((s) => (
                   <div key={s.bucket} className="bg-slate-900/75 rounded-xl p-1.5 border border-slate-800/80">
-                    <div className="text-[10px] text-slate-400">{s.label}</div>
+                    <div className="text-xs text-slate-400">{s.label}</div>
                     <div className="text-xs font-black text-slate-100 tabular-nums">{s.winRate}%</div>
-                    <div className="text-[10px] text-slate-500">n={s.games}g</div>
+                    <div className="text-xs text-slate-500">n={s.games}g</div>
                   </div>
                 ))}
               </div>
@@ -459,7 +468,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                 <Users className="w-4 h-4 text-sky-400" />
                 {t("rosterPools")}
               </h3>
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+              <span className="text-sm text-slate-400 flex items-center gap-1">
                 <Layers className="w-3.5 h-3.5" /> {t("fearlessShifts")}
               </span>
             </div>
@@ -472,22 +481,22 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                 >
                   <div className="border-b border-slate-800 pb-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                      <span className="text-xs font-black uppercase tracking-wider text-sky-400">
                         {roleLabel(player.role)}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-sky-300 font-bold">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-sky-300 font-bold">
                         {t("depth")} {player.fearlessDepthScore}
                       </span>
                     </div>
                     <div className="text-sm font-black text-slate-100 mt-0.5">{player.playerName}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-sm text-slate-400">
                       {player.totalGames}g · {player.winRate}% WR · {player.uniqueChampions} {t("champs")}
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     {player.champions.slice(0, 6).map((c) => (
-                      <div key={c.champion} className="flex items-center justify-between text-[11px]">
+                      <div key={c.champion} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <ChampAvatar name={c.champion} slug={c.slug} role={player.role} size="sm" />
                           <span className="text-slate-200 font-medium truncate">{champName(c.champion)}</span>
@@ -496,7 +505,7 @@ export const ScoutingDashboard: React.FC<ScoutingDashboardProps> = ({
                           <span className={c.winRate >= 55 ? "text-emerald-400 font-bold" : c.winRate < 45 ? "text-rose-400 font-bold" : "text-slate-300 font-semibold"}>
                             {c.winRate}%
                           </span>
-                          <span className="text-[10px] text-slate-500 ml-1">({c.games}g)</span>
+                          <span className="text-xs text-slate-500 ml-1">({c.games}g)</span>
                         </div>
                       </div>
                     ))}

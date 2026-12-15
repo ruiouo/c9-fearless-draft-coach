@@ -1,3 +1,4 @@
+import { readJson } from "./api";
 ﻿import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -142,17 +143,20 @@ function AppShell({
   };
 
   const handleSendBansToDraft = (bans: string[], opponentTeamId: string, oppTopBans: string[] = []) => {
+    if (opponentTeamId === blueTeamId) setBlueTeamId(redTeamId);
     setRedTeamId(opponentTeamId);
     setSeriesGames((prev) =>
       prev.map((g, idx) => {
         if (idx !== activeGameIndex) return g;
-        const cleanBans = bans.slice(0, 3);
-        const used = new Set<string>(cleanBans);
+        const used = new Set<string>();
         // Also avoid prior Fearless locked champions
         for (let i = 0; i < activeGameIndex; i++) {
           for (const ch of [...(prev[i]?.bluePicks || []), ...(prev[i]?.redPicks || [])]) used.add(ch);
         }
-        const redFallbacks = [...oppTopBans, "Skarner", "Kalista", "Vi", "Rumble", "Azir"].filter((c) => !used.has(c));
+        const cleanBans = [...new Set(bans)].filter(c => !used.has(c)).slice(0, 3);
+        if (!cleanBans.length) return g;
+        cleanBans.forEach(c => used.add(c));
+        const redFallbacks = [...new Set([...oppTopBans, "Skarner", "Kalista", "Vi", "Rumble", "Azir", ...champions.map(c => c.name)])].filter((c) => !used.has(c));
         const nextHistory: GameDraftState["history"] = [];
         const blueBans: string[] = [];
         const redBans: string[] = [];
@@ -205,20 +209,7 @@ function AppShell({
           redBans: g.redBans || [],
           bluePicks: g.bluePicks || [],
           redPicks: g.redPicks || [],
-          history: [
-            ...(g.bluePicks || []).map((c) => ({
-              side: "blue" as const,
-              type: "pick" as const,
-              champion: c,
-              blueWinProb: 50,
-            })),
-            ...(g.redPicks || []).map((c) => ({
-              side: "red" as const,
-              type: "pick" as const,
-              champion: c,
-              blueWinProb: 50,
-            })),
-          ],
+          history: [],
         };
       }
     }
@@ -240,11 +231,11 @@ function AppShell({
                 <h1 className="text-base font-black tracking-tight text-slate-100">
                   FearlessDesk <span className="text-sky-400">C9</span>
                 </h1>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
                   {t("suiteBadge")}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">{t("subtitle")}</p>
+              <p className="text-sm text-slate-400">{t("subtitle")}</p>
             </div>
           </div>
 
@@ -257,14 +248,14 @@ function AppShell({
                 className="bg-transparent text-xs font-bold text-sky-300 focus:outline-none cursor-pointer"
               >
                 {teams.map((tm) => (
-                  <option key={tm.team_id} value={tm.team_id} className="bg-slate-900 text-slate-100">
+                  <option disabled={tm.team_id === redTeamId} key={tm.team_id} value={tm.team_id} className="bg-slate-900 text-slate-100">
                     {tm.name} ({tm.region})
                   </option>
                 ))}
               </select>
             </div>
 
-            <span className="text-[11px] font-black text-slate-500 px-1">VS</span>
+            <span className="text-sm font-black text-slate-500 px-1">VS</span>
 
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-rose-400" />
@@ -277,7 +268,7 @@ function AppShell({
                 className="bg-transparent text-xs font-bold text-rose-300 focus:outline-none cursor-pointer"
               >
                 {teams.map((tm) => (
-                  <option key={tm.team_id} value={tm.team_id} className="bg-slate-900 text-slate-100">
+                  <option disabled={tm.team_id === blueTeamId} key={tm.team_id} value={tm.team_id} className="bg-slate-900 text-slate-100">
                     {tm.name} ({tm.region})
                   </option>
                 ))}
@@ -322,7 +313,7 @@ function AppShell({
                 <button
                   key={opt.id}
                   onClick={() => setLang(opt.id)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition ${
+                  className={`px-2 py-1 rounded-lg text-sm font-bold transition ${
                     lang === opt.id
                       ? "bg-indigo-500 text-white shadow"
                       : "text-slate-400 hover:text-slate-200"
@@ -336,7 +327,7 @@ function AppShell({
             {health && (
               <div
                 title={`Official GRID Data: ${health.counts.teams} teams, ${health.counts.validGames} valid games`}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-sm font-semibold text-emerald-300"
               >
                 {health.gridConnected ? (
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -355,14 +346,13 @@ function AppShell({
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4">
         {health && !health.gridConnected && (
           <div className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-400/35 text-amber-200 text-xs leading-relaxed">
-            <div className="font-bold text-amber-300 mb-1">Official GRID Data Repository Not Detected</div>
-            Clone <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300">stl-hackathon-2026-grid-starter</code> next to this project folder (or set <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300">STL_DATA_DIR</code>) and restart the server to load all 1,697 official GRID pro matches.
+            {t("gridMissing")}
           </div>
         )}
 
         {error && (
           <div className="mb-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">
-            {error}
+            {t("requestFailed")}
           </div>
         )}
 
@@ -371,7 +361,7 @@ function AppShell({
             <Layers className="w-8 h-8 text-sky-400 mx-auto animate-pulse" />
             <div className="text-sm font-semibold text-slate-200">{t("loadingMeta")}</div>
           </div>
-        ) : (
+        ) : error || !health?.gridConnected ? null : (
           <>
             {activeTab === "draft" && (
               <FearlessDraftRoom
@@ -410,7 +400,7 @@ function AppShell({
         )}
       </main>
 
-      <footer className="border-t border-slate-800/80 py-3 px-4 text-center text-[11px] text-slate-500">
+      <footer className="border-t border-slate-800/80 py-3 px-4 text-center text-sm text-slate-500">
         {t("footer")}
       </footer>
     </div>
@@ -431,9 +421,9 @@ export function App() {
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      fetch("/api/health").then((r) => r.json()),
-      fetch("/api/teams").then((r) => r.json()),
-      fetch("/api/champions").then((r) => r.json()),
+      fetch("/api/health").then(readJson),
+      fetch("/api/teams").then(readJson),
+      fetch("/api/champions").then(readJson),
     ])
       .then(([healthRes, teamsRes, champsRes]) => {
         if (cancelled) return;
@@ -446,8 +436,8 @@ export function App() {
         setRedTeamId(defaultRed);
         setScoutTeamId(defaultRed);
       })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message || "Failed to connect to FearlessDesk API");
+      .catch(() => {
+        if (!cancelled) setError("requestFailed");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

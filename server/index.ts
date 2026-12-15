@@ -1,3 +1,4 @@
+import { isDraftRequest } from "./draftRequest.ts";
 ﻿import express from "express";
 import cors from "cors";
 import path from "path";
@@ -5,9 +6,8 @@ import fs from "fs";
 import { GridDataStore } from "./gridLoader.ts";
 import {
   buildTeamScoutingReport,
-  evaluateDraft,
+  evaluateDraft, discoverPatches, draftScope, patchSummary,
   generateCoachBriefMarkdown,
-  DraftEvalRequest,
 } from "./analytics.ts";
 import { getChampionMeta, getDDragonSlug } from "./championMeta.ts";
 import { buildTeamComparison, computeWhatIfBanImpact } from "./whatIfEngine.ts";
@@ -73,7 +73,7 @@ console.log(
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
-    gridConnected: Boolean(store.dataDir),
+    gridConnected: Boolean(store.dataDir && store.teams.length >= 2 && store.games.length && store.characters.length),
     ddragonVersion: getDDragonVersion(),
     counts: {
       teams: store.teams.length,
@@ -85,7 +85,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.get("/api/icon/:key", async (req, res) => {
-  const rawKey = decodeURIComponent(req.params.key || "").trim();
+  const rawKey = req.params.key.trim();
   const loc = getChampLocale(rawKey);
   const id = (loc?.id || getDDragonSlug(rawKey)).replace(/[^a-zA-Z0-9_]/g, "");
   if (!id) {
@@ -122,14 +122,15 @@ app.get("/api/icon/:key", async (req, res) => {
 });
 
 app.get("/api/teams", (_req, res) => {
+  const blueId = store.teamById.has("47351") ? "47351" : store.teams[0]?.team_id;
+  const opponents = store.teams.filter(team => team.team_id !== blueId);
   res.json({
     teams: store.teams,
-    defaultBlueTeamId: "47351",
+    defaultBlueTeamId: blueId,
     defaultRedTeamId:
-      store.teams.find((t) => t.name.includes("LYON"))?.team_id ||
-      store.teams.find((t) => t.name.includes("Team Liquid"))?.team_id ||
-      store.teams[1]?.team_id ||
-      "47351",
+      opponents.find((t) => t.name.includes("LYON"))?.team_id ||
+      opponents.find((t) => t.name.includes("Team Liquid"))?.team_id ||
+      opponents[0]?.team_id,
   });
 });
 
@@ -163,63 +164,50 @@ app.get("/api/champions", (_req, res) => {
 });
 
 app.get("/api/scout/:teamId", async (req, res) => {
-  try {
-    const patch = typeof req.query.patch === "string" ? req.query.patch : "all";
-    const limit = Number(req.query.limit) || 14;
-    const lang = parseLang(req.query.lang);
-    const report = await buildTeamScoutingReport(store, req.params.teamId, {
-      patch,
-      telemetrySeriesLimit: Math.min(30, Math.max(4, limit)),
-    });
-    if (!report) {
-      res.status(404).json({ error: "Team not found in GRID dataset" });
-      return;
-    }
-    res.json(localizeScoutingReport(report, lang));
-  } catch (err: any) {
-    console.error("[/api/scout] Error:", err);
-    res.status(500).json({ error: err?.message || "Failed to build scouting report" });
+  const patch = typeof req.query.patch === "string" ? req.query.patch : "all";
+  const limit = Number(req.query.limit) || 14;
+  const lang = parseLang(req.query.lang);
+  const report = await buildTeamScoutingReport(store, req.params.teamId, {
+    patch,
+    telemetrySeriesLimit: Math.min(30, Math.max(4, limit)),
+  });
+  if (!report) {
+    res.status(404).json({ error: "Team not found in GRID dataset" });
+    return;
   }
+  res.json(localizeScoutingReport(report, lang));
 });
 
 
 app.get("/api/whatif/:teamId", (req, res) => {
-  try {
-    const lang = parseLang(req.query.lang);
-    const rawBans = typeof req.query.bans === "string" ? req.query.bans : "";
-    const bans = rawBans
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const result = computeWhatIfBanImpact(store, req.params.teamId, bans, lang);
-    if (!result) {
-      res.status(404).json({ error: "Team not found" });
-      return;
-    }
-    res.json(result);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || "What-If calculation failed" });
+  const lang = parseLang(req.query.lang);
+  const rawBans = typeof req.query.bans === "string" ? req.query.bans : "";
+  const bans = rawBans
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const result = computeWhatIfBanImpact(store, req.params.teamId, bans, lang);
+  if (!result) {
+    res.status(404).json({ error: "Team not found" });
+    return;
   }
+  res.json(result);
 });
 
 app.get("/api/compare", async (req, res) => {
-  try {
-    const blueTeamId = String(req.query.blueTeamId || "47351");
-    const redTeamId = String(req.query.redTeamId || "");
-    const lang = parseLang(req.query.lang);
-    if (!redTeamId) {
-      res.status(400).json({ error: "redTeamId is required" });
-      return;
-    }
-    const result = await buildTeamComparison(store, blueTeamId, redTeamId, lang);
-    if (!result) {
-      res.status(404).json({ error: "Teams not found" });
-      return;
-    }
-    res.json(result);
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || "Comparison failed" });
+  const blueTeamId = String(req.query.blueTeamId || "47351");
+  const redTeamId = String(req.query.redTeamId || "");
+  const lang = parseLang(req.query.lang);
+  if (!redTeamId) {
+    res.status(400).json({ error: "redTeamId is required" });
+    return;
   }
+  const result = await buildTeamComparison(store, blueTeamId, redTeamId, lang);
+  if (!result) {
+    res.status(404).json({ error: "Teams not found" });
+    return;
+  }
+  res.json(result);
 });
 
 app.get("/api/h2h", (req, res) => {
@@ -294,45 +282,66 @@ app.get("/api/h2h", (req, res) => {
   });
 });
 
-app.post("/api/draft/evaluate", async (req, res) => {
-  try {
-    const lang = parseLang(req.body?.lang);
-    const result = await evaluateDraft(store, req.body as DraftEvalRequest);
-    res.json(localizeDraftEval(result, lang));
-  } catch (err: any) {
-    console.error("[/api/draft/evaluate] Error:", err);
-    res.status(500).json({ error: err?.message || "Draft evaluation failed" });
+const validateDraft: express.RequestHandler = (req, res, next) => {
+  const body: unknown = req.body;
+  if (!isDraftRequest(body)) {
+    res.status(400).json({ error: "Invalid draft" });
+    return;
   }
+  if (!store.teamById.has(body.blueTeamId) || !store.teamById.has(body.redTeamId)) {
+    res.status(404).json({ error: "Team not found" });
+    return;
+  }
+  next();
+};
+
+app.get("/api/patches", (_req, res) => {
+  res.json({ ...discoverPatches(store), ddragonVersion: getDDragonVersion() });
 });
 
-app.post("/api/coach/brief", async (req, res) => {
-  try {
-    const lang = parseLang(req.body?.lang);
-    const body = req.body as DraftEvalRequest;
-    if (lang === "zh") {
-      const [blueReport, redReport, evalRes] = await Promise.all([
-        buildTeamScoutingReport(store, body.blueTeamId, { telemetrySeriesLimit: 10 }),
-        buildTeamScoutingReport(store, body.redTeamId, { telemetrySeriesLimit: 10 }),
-        evaluateDraft(store, body),
-      ]);
-      const markdown = formatLocalizedBrief(
-        "zh",
-        blueReport?.team.name || "蓝色方",
-        redReport?.team.name || "红色方",
-        body,
-        evalRes,
-        redReport
-      );
-      res.json({ markdown });
-      return;
-    }
-    const brief = await generateCoachBriefMarkdown(store, body);
-    res.json(brief);
-  } catch (err: any) {
-    console.error("[/api/coach/brief] Error:", err);
-    res.status(500).json({ error: err?.message || "Brief generation failed" });
-  }
+app.post("/api/draft/evaluate", validateDraft, async (req, res) => {
+  const lang = parseLang(req.body?.lang);
+  const result = await evaluateDraft(store, req.body);
+  res.json(localizeDraftEval(result, lang));
 });
+
+app.post("/api/coach/brief", validateDraft, async (req, res) => {
+  const lang = parseLang(req.body?.lang);
+  const body = req.body;
+  if (lang !== "en") {
+    const scope = draftScope(store, body);
+    const [blueReport, redReport, evalRes] = await Promise.all([
+      buildTeamScoutingReport(store, body.blueTeamId, scope.blue),
+      buildTeamScoutingReport(store, body.redTeamId, scope.red),
+      evaluateDraft(store, body),
+    ]);
+    const markdown = formatLocalizedBrief(
+      lang,
+      blueReport?.team.name || "蓝色方",
+      redReport?.team.name || "红色方",
+      body,
+      evalRes,
+      redReport
+    );
+    res.json({ markdown: patchSummary(evalRes, lang) + "\n\n" + markdown });
+    return;
+  }
+  const brief = await generateCoachBriefMarkdown(store, body);
+  res.json(brief);
+});
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Unknown API route" });
+});
+
+const apiError: express.ErrorRequestHandler = (err: unknown, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err && typeof err === "object" && "status" in err ? err.status : 500;
+  const code = status === 413 || status === 400 ? status : 500;
+  if (code === 500) console.error(err);
+  res.status(code).json({ error: code === 500 ? "Internal server error" : "Invalid request" });
+};
+app.use("/api", apiError);
 
 const distDir = path.resolve(process.cwd(), "dist");
 if (fs.existsSync(distDir)) {

@@ -1,3 +1,4 @@
+import { readJson } from "../api";
 ﻿import React, { useEffect, useState } from "react";
 import { Calendar, PlayCircle, Swords, Trophy } from "lucide-react";
 import { H2HResponse, RecentSeriesGame, TeamRecord, TeamScoutingReport } from "../types";
@@ -23,15 +24,18 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
   const { lang, t, champName } = useI18n();
   const [h2h, setH2h] = useState<H2HResponse | null>(null);
   const [oppRecent, setOppRecent] = useState<TeamScoutingReport["recentSeries"]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!blueTeam || !redTeam) return;
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
+    setH2h(null); setOppRecent([]);
     Promise.all([
-      fetch(`/api/h2h?teamA=${blueTeam.team_id}&teamB=${redTeam.team_id}`).then((r) => r.json()),
-      fetch(`/api/scout/${redTeam.team_id}?limit=10&lang=${lang}`).then((r) => r.json()),
+      fetch(`/api/h2h?teamA=${blueTeam.team_id}&teamB=${redTeam.team_id}`).then(readJson),
+      fetch(`/api/scout/${redTeam.team_id}?limit=10&lang=${lang}`).then(readJson),
     ])
       .then(([h2hData, scoutData]) => {
         if (!cancelled) {
@@ -39,7 +43,11 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
           setOppRecent(scoutData?.recentSeries || []);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -48,11 +56,12 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
     };
   }, [blueTeam?.team_id, redTeam?.team_id, lang]);
 
+  if (failed) return <p role="alert">{t("requestFailed")}</p>;
   return (
     <div className="space-y-4">
       <div className="esports-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+          <div className="text-sm font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
             <Swords className="w-4 h-4" /> {t("h2hBadge")}
           </div>
           <h2 className="text-xl font-black text-slate-100 mt-1">
@@ -64,12 +73,12 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
         {h2h && (
           <div className="flex items-center gap-4 bg-slate-900/90 border border-slate-800 rounded-xl px-5 py-3">
             <div className="text-center">
-              <div className="text-[10px] text-sky-400 font-bold uppercase">{h2h.teamAName}</div>
+              <div className="text-xs text-sky-400 font-bold uppercase">{h2h.teamAName}</div>
               <div className="text-2xl font-black text-sky-300">{h2h.teamAWins}</div>
             </div>
             <div className="text-slate-600 font-black text-lg">-</div>
             <div className="text-center">
-              <div className="text-[10px] text-rose-400 font-bold uppercase">{h2h.teamBName}</div>
+              <div className="text-xs text-rose-400 font-bold uppercase">{h2h.teamBName}</div>
               <div className="text-2xl font-black text-rose-300">{h2h.teamBWins}</div>
             </div>
             <div className="pl-3 border-l border-slate-800 text-xs text-slate-400">
@@ -99,7 +108,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
                   <div className="text-sm font-bold text-slate-100">
                     {s.event} {s.stage ? `· ${s.stage}` : ""}
                   </div>
-                  <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                  <div className="text-sm text-slate-400 flex items-center gap-2 mt-0.5">
                     <Calendar className="w-3.5 h-3.5" />
                     <span>{s.date.slice(0, 10)}</span>
                     <span>· #{s.seriesId}</span>
@@ -128,7 +137,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {s.games.map((g) => (
                   <div key={g.gameId} className="bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-sm">
                       <span className="font-bold text-slate-200">
                         G{g.gameNumber} · {t("patch")} {g.patch}
                       </span>
@@ -140,12 +149,12 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
 
                     <div className="space-y-1.5">
                       <div>
-                        <div className="text-[10px] text-sky-400 font-semibold mb-1">{g.blueTeamName} ({t("blue")})</div>
+                        <div className="text-xs text-sky-400 font-semibold mb-1">{g.blueTeamName} ({t("blue")})</div>
                         <div className="flex flex-wrap gap-1">
                           {g.bluePicks.map((ch) => (
                             <span
                               key={ch}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-[10px] text-slate-200"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-xs text-slate-200"
                             >
                               <ChampAvatar name={ch} size="xs" />
                               {champName(ch)}
@@ -155,12 +164,12 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
                       </div>
 
                       <div>
-                        <div className="text-[10px] text-rose-400 font-semibold mb-1">{g.redTeamName} ({t("red")})</div>
+                        <div className="text-xs text-rose-400 font-semibold mb-1">{g.redTeamName} ({t("red")})</div>
                         <div className="flex flex-wrap gap-1">
                           {g.redPicks.map((ch) => (
                             <span
                               key={ch}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/20 text-[10px] text-slate-200"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/20 text-xs text-slate-200"
                             >
                               <ChampAvatar name={ch} size="xs" />
                               {champName(ch)}
@@ -193,7 +202,7 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
                         ({s.teamScore}-{s.opponentScore})
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {s.event} · {s.date.slice(0, 10)}
                     </div>
                   </div>
@@ -206,12 +215,12 @@ export const SeriesReplayTab: React.FC<SeriesReplayTabProps> = ({
                         Math.min(s.games.length, 3)
                       )
                     }
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-300 border border-slate-700 hover:border-sky-400/50 text-[11px] font-semibold transition"
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-300 border border-slate-700 hover:border-sky-400/50 text-sm font-semibold transition"
                   >
                     {t("loadIntoDraft")}
                   </button>
                 </div>
-                <div className="text-[11px] text-slate-400 flex flex-wrap gap-1.5">
+                <div className="text-sm text-slate-400 flex flex-wrap gap-1.5">
                   {s.games.map((g) => (
                     <span key={g.gameId} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
                       <span className="text-slate-500">G{g.gameNumber}:</span>

@@ -41,13 +41,13 @@ export interface ActiveDraftCounter {
   sameRole: boolean;
 }
 
-const cache = new WeakMap<GridDataStore, SynergyIndex>();
+const cache = new WeakMap<GridDataStore, Map<string, SynergyIndex>>();
 
-function duoKey(a: string, b: string): string {
+export function duoKey(a: string, b: string): string {
   return a < b ? `${a}|||${b}` : `${b}|||${a}`;
 }
 
-function vsKey(a: string, b: string): string {
+export function vsKey(a: string, b: string): string {
   return `${a}>>>${b}`;
 }
 
@@ -66,15 +66,19 @@ function shareRole(a: string, b: string): boolean {
   return ra.some((r) => rb.includes(r));
 }
 
-export function getSynergyIndex(store: GridDataStore): SynergyIndex {
-  const existing = cache.get(store);
+export function getSynergyIndex(store: GridDataStore, patch = "all"): SynergyIndex {
+  const indexes = cache.get(store) ?? new Map<string, SynergyIndex>();
+  const existing = indexes.get(patch);
   if (existing) return existing;
 
   const champBase = new Map<string, PairStat>();
   const duoMap = new Map<string, PairStat>();
   const vsMap = new Map<string, PairStat>();
 
+  let totalGames = 0;
   for (const g of store.games) {
+    if (patch !== "all" && g.patch?.trim() !== patch) continue;
+    totalGames++;
     const roster = store.rostersByGame.get(g.game_id);
     if (!roster || roster.length < 10) continue;
 
@@ -145,12 +149,13 @@ export function getSynergyIndex(store: GridDataStore): SynergyIndex {
   }
 
   const idx: SynergyIndex = {
-    totalGames: store.games.length,
+    totalGames,
     champBase,
     duoMap,
     vsMap,
   };
-  cache.set(store, idx);
+  if (totalGames || patch === "all") indexes.set(patch, idx);
+  cache.set(store, indexes);
   return idx;
 }
 

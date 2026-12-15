@@ -220,6 +220,9 @@ export interface DraftRecommendation {
 }
 
 export interface DraftEvalResponse {
+  activePatch: string;
+  samples: Record<string, [number, number]>;
+  fallbackTeams: string[];
   blueWinProb: number;
   redWinProb: number;
   factors: Array<{ label: string; delta: number; detail: string }>;

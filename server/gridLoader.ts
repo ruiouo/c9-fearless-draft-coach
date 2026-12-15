@@ -295,7 +295,17 @@ export class GridDataStore {
       .sort((a, b) => b.games_played - a.games_played);
   }
 
-  public async getSeriesTelemetry(seriesId: string): Promise<ParsedSeriesTelemetry | null> {
+  private pending = new Map<string, Promise<ParsedSeriesTelemetry | null>>();
+
+  public getSeriesTelemetry(seriesId: string): Promise<ParsedSeriesTelemetry | null> {
+    const existing = this.pending.get(seriesId);
+    if (existing) return existing;
+    const task = this.loadTelemetry(seriesId).finally(() => this.pending.delete(seriesId));
+    this.pending.set(seriesId, task);
+    return task;
+  }
+
+  private async loadTelemetry(seriesId: string): Promise<ParsedSeriesTelemetry | null> {
     if (!this.dataDir) return null;
     if (this.telemetryCache.has(seriesId)) {
       return this.telemetryCache.get(seriesId)!;
@@ -317,8 +327,12 @@ export class GridDataStore {
     const zstPath = path.join(this.dataDir, sRec.file);
     if (!fs.existsSync(zstPath)) return null;
 
+    const decoder = zlib.createZstdDecompress();
+    const source = fs.createReadStream(zstPath);
+    source.on("error", error => decoder.destroy(error));
+    decoder.once("close", () => source.destroy());
     const rl = readline.createInterface({
-      input: fs.createReadStream(zstPath).pipe((zlib as any).createZstdDecompress()),
+      input: source.pipe(decoder),
       crlfDelay: Infinity,
     });
 

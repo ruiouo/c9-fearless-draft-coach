@@ -1,3 +1,4 @@
+import { readJson } from "../api";
 ﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -96,7 +97,19 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
   const [roleFilter, setRoleFilter] = useState<"All" | Role>("All");
   const [search, setSearch] = useState("");
   const [hardFearless, setHardFearless] = useState(true);
+  const [patch, setPatch] = useState("all");
+  const [versions, setVersions] = useState<{
+    patches: string[]; latestPatch: string | null; countsByPatch: Record<string, number>; ddragonVersion: string;
+  } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/patches", { signal: controller.signal }).then(readJson)
+      .then(setVersions).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const [evalData, setEvalData] = useState<DraftEvalResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [briefModal, setBriefModal] = useState<string | null>(null);
   const [exportingBrief, setExportingBrief] = useState(false);
@@ -112,13 +125,16 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
     history: [],
   };
 
-  const stepIdx = currentGame.history.length;
+  const snapshot = currentGame.history.length === 0 &&
+    currentGame.bluePicks.length === 5 && currentGame.redPicks.length === 5;
+  const stepIdx = snapshot ? PRO_DRAFT_SEQUENCE.length : currentGame.history.length;
   const isDraftComplete = stepIdx >= PRO_DRAFT_SEQUENCE.length;
   const activeStep = PRO_DRAFT_SEQUENCE[Math.min(stepIdx, PRO_DRAFT_SEQUENCE.length - 1)];
   const activeStepLabel = `${activeStep.code} ${t(activeStep.type)}`;
 
   const formatGameTitle = (n: number) =>
     lang === "zh" ? `第 ${n} 局` : lang === "ko" ? `${n}세트` : `Game ${n}`;
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const fearlessLockMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -151,16 +167,55 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
     return m;
   }, [champions]);
 
+  const buildAssignedRoleMap = (
+    picks: string[],
+    serverAssignments?: Record<Role, string | null>
+  ): Map<string, Role> => {
+    const out = new Map<string, Role>();
+    const order: Role[] = ["Top", "Jungle", "Mid", "Bot", "Support"];
+    const used = new Set<Role>();
+    if (serverAssignments) {
+      for (const r of order) {
+        const ch = serverAssignments[r];
+        if (ch) {
+          out.set(ch, r);
+          used.add(r);
+        }
+      }
+    }
+    for (const ch of picks) {
+      if (out.has(ch)) continue;
+      const roles = champByName.get(ch)?.roles || [];
+      const free = roles.find((r) => !used.has(r)) || order.find((r) => !used.has(r));
+      if (free) {
+        out.set(ch, free);
+        used.add(free);
+      }
+    }
+    return out;
+  };
+
+  const blueAssignedRoles = useMemo(
+    () => buildAssignedRoleMap(currentGame.bluePicks, evalData?.roleAssignments?.blue),
+    [currentGame.bluePicks, evalData, champByName]
+  );
+  const redAssignedRoles = useMemo(
+    () => buildAssignedRoleMap(currentGame.redPicks, evalData?.roleAssignments?.red),
+    [currentGame.redPicks, evalData, champByName]
+  );
+
   useEffect(() => {
     if (!blueTeam || !redTeam) return;
     let cancelled = false;
     setEvaluating(true);
+    setFailed(false);
+    setEvalData(null);
 
     fetch("/api/draft/evaluate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        lang,
+        lang, patch,
         blueTeamId: blueTeam.team_id,
         redTeamId: redTeam.team_id,
         gameNumber: activeGameIndex + 1,
@@ -173,11 +228,16 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         activeTurnType: activeStep.type,
       }),
     })
-      .then((r) => r.json())
+      .then(readJson)
       .then((data: DraftEvalResponse) => {
         if (!cancelled) setEvalData(data);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+          setAutoDrafting(false);
+        }
+      })
       .finally(() => {
         if (!cancelled) setEvaluating(false);
       });
@@ -186,7 +246,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
       cancelled = true;
     };
   }, [
-    lang,
+    lang, patch,
     blueTeam?.team_id,
     redTeam?.team_id,
     activeGameIndex,
@@ -206,7 +266,11 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
       setAutoDrafting(false);
       return;
     }
-    if (evaluating || !evalData?.recommendations?.length) return;
+    if (evaluating) return;
+    if (!evalData?.recommendations?.length) {
+      setAutoDrafting(false);
+      return;
+    }
     const topRec = evalData.recommendations.find((r) => !currentUnavailable.has(r.champion));
     if (!topRec) {
       setAutoDrafting(false);
@@ -320,7 +384,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
             redBans: ["Yone", "Maokai", "Jayce", "Leona", "Jhin"],
             bluePicks: g1Blue,
             redPicks: g1Red,
-            history: g1Blue.map((c) => ({ side: "blue" as const, type: "pick" as const, champion: c, blueWinProb: 52 })),
+            history: [],
           };
         }
         if (idx === 1) {
@@ -330,7 +394,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
             redBans: ["Jarvan IV", "Viktor", "Ashe", "Karma", "Sion"],
             bluePicks: g2Blue,
             redPicks: g2Red,
-            history: g2Blue.map((c) => ({ side: "blue" as const, type: "pick" as const, champion: c, blueWinProb: 54 })),
+            history: [],
           };
         }
         if (idx === 2) {
@@ -344,13 +408,14 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
 
   const handleExportBrief = async () => {
     if (!blueTeam || !redTeam) return;
+    setFailed(false);
     setExportingBrief(true);
     try {
       const res = await fetch("/api/coach/brief", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lang,
+          lang, patch,
           blueTeamId: blueTeam.team_id,
           redTeamId: redTeam.team_id,
           gameNumber: activeGameIndex + 1,
@@ -363,8 +428,10 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           activeTurnType: activeStep.type,
         }),
       });
-      const data = await res.json();
+      const data = await readJson(res);
       setBriefModal(data.markdown || "");
+    } catch {
+      setFailed(true);
     } finally {
       setExportingBrief(false);
     }
@@ -420,7 +487,30 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
 
   return (
     <div className="space-y-4">
+      {failed && <p role="alert">{t("requestFailed")}</p>}
       <div className="esports-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex w-full flex-wrap items-center gap-3 text-xs text-slate-300">
+          <label className="flex items-center gap-2 font-semibold">
+            {t("matchPatch")}
+            <select value={patch} disabled={!versions || exportingBrief}
+              onChange={e => setPatch(e.target.value)}
+              className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm text-white">
+              {versions?.latestPatch && <option value="latest">{t("latestPatch")} ({versions.latestPatch})</option>}
+              {versions?.patches.map(v => <option key={v} value={v}>{v} · {versions.countsByPatch[v]} {t("games")}</option>)}
+              <option value="all">{t("allPatches")}</option>
+            </select>
+          </label>
+          {versions && <span className="rounded-full bg-slate-800 px-2.5 py-1 font-mono">DDragon v{versions.ddragonVersion}</span>}
+          {evalData && evalData.activePatch !== "all" && <>
+            <span>{t("matchPatch")} / {t("allPatches")} · GRID n={evalData.samples.GRID.join("/")} · 🔵 {blueTeam?.name} n={evalData.samples.B.join("/")} · 🔴 {redTeam?.name} n={evalData.samples.R.join("/")}</span>
+            {!!evalData.fallbackTeams.length && <span className="text-amber-300">{t("patchFallback")} · {evalData.fallbackTeams.map(side => side === "B" ? blueTeam?.name : redTeam?.name).join(", ")}</span>}
+            {Object.keys(evalData.samples).length > 3 && <details className="w-full">
+              <summary className="cursor-pointer">{t("matchPatch")} / {t("allPatches")} · n</summary>
+              <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">{Object.entries(evalData.samples).slice(3).map(([pair, counts]) =>
+                <span key={pair}>{pair} n={counts.join("/")}</span>)}</div>
+            </details>}
+          </>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800">
             {([3, 5] as const).map((fmt) => (
@@ -540,7 +630,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 {formatGameTitle(activeGameIndex + 1)} {t("draftComplete")}
               </span>
             )}
-            {evaluating && <span className="text-[11px] text-slate-400 animate-pulse">{t("recalculating")}</span>}
+            {evaluating && <span className="text-sm text-slate-400 animate-pulse">{t("recalculating")}</span>}
           </div>
 
           <div className="flex items-center gap-2">
@@ -589,7 +679,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
               );
             })}
           </div>
-          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+          <div className="flex items-center gap-3 text-xs font-semibold text-slate-400">
             <span className={stepIdx < 6 ? "text-sky-300" : ""}>1. {t("phase1Bans")}</span>
             <span className={stepIdx >= 6 && stepIdx < 12 ? "text-sky-300" : ""}>2. {t("phase1Picks")}</span>
             <span className={stepIdx >= 12 && stepIdx < 16 ? "text-sky-300" : ""}>3. {t("phase2Bans")}</span>
@@ -603,7 +693,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
               <div
                 key={f.label}
                 title={f.detail}
-                className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-sm flex items-center gap-1.5"
               >
                 <span className="text-slate-400">{f.label}:</span>
                 <span
@@ -623,7 +713,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         <div className="xl:col-span-3 esports-card-blue rounded-2xl p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-sky-400">{t("blueSide")}</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-sky-400">{t("blueSide")}</div>
               <div className="text-sm font-bold text-slate-100">{blueTeam?.name || t("blueSide")}</div>
             </div>
             <span className="text-xs font-mono text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/30">
@@ -632,7 +722,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
 
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">{t("bans")}</div>
+            <div className="text-xs uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">{t("bans")}</div>
             <div className="grid grid-cols-5 gap-1.5">
               {Array.from({ length: 5 }, (_, i) => {
                 const name = currentGame.blueBans[i];
@@ -652,10 +742,10 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     {name ? (
                       <>
                         <ChampAvatar name={name} slug={info?.slug} role={info?.primaryRole} size="sm" dimmed />
-                        <span className="text-[9px] text-slate-400 truncate w-full mt-0.5 line-through">{champName(name)}</span>
+                        <span className="text-xs text-slate-400 truncate w-full mt-0.5 line-through">{champName(name)}</span>
                       </>
                     ) : (
-                      <span className="text-[10px] text-slate-600">B{i + 1}</span>
+                      <span className="text-xs text-slate-600">B{i + 1}</span>
                     )}
                   </div>
                 );
@@ -664,10 +754,11 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{t("picks")}</div>
+            <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">{t("picks")}</div>
             {Array.from({ length: 5 }, (_, i) => {
               const name = currentGame.bluePicks[i];
               const info = name ? champByName.get(name) : undefined;
+              const assignedRole = name ? (blueAssignedRoles.get(name) || info?.primaryRole) : undefined;
               const isNext = !isDraftComplete && activeStep.side === "blue" && activeStep.type === "pick" && i === currentGame.bluePicks.length;
               return (
                 <div
@@ -682,14 +773,14 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 >
                   {name ? (
                     <>
-                      <ChampAvatar name={name} slug={info?.slug} role={info?.primaryRole} size="md" />
+                      <ChampAvatar name={name} slug={info?.slug} role={assignedRole} size="md" />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-slate-100 truncate">
                           {champName(name)}
-                          {lang !== "en" && <span className="text-[10px] text-slate-500 font-normal ml-1">{name}</span>}
+                          {lang !== "en" && <span className="text-xs text-slate-500 font-normal ml-1">{name}</span>}
                         </div>
-                        <div className="text-[10px] text-slate-400">
-                          {info ? `${roleLabel(info.primaryRole)} · ${damageLabel(info.damage)}` : ""}
+                        <div className="text-xs text-slate-400">
+                          {info && assignedRole ? `${roleLabel(assignedRole)} · ${damageLabel(info.damage)}` : ""}
                         </div>
                       </div>
                     </>
@@ -705,7 +796,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
 
           {evalData && (
             <div className="pt-2 border-t border-slate-800/80">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
                 {t("remainingPool")}
               </div>
               <div className="space-y-1">
@@ -713,13 +804,13 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   <div
                     key={d.role}
                     title={d.topRemaining.map(champName).join(", ") || "—"}
-                    className="flex items-center justify-between text-[11px] bg-slate-900/70 px-2 py-1 rounded border border-slate-800/70"
+                    className="flex items-center justify-between text-sm bg-slate-900/70 px-2 py-1 rounded border border-slate-800/70"
                   >
                     <span className="text-slate-300 font-medium truncate">
                       {roleLabel(d.role)} <span className="text-slate-500">({d.playerName})</span>
                     </span>
                     <span
-                      className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
+                      className={`font-bold px-1.5 py-0.5 rounded text-xs ${
                         d.status === "Pinched"
                           ? "bg-rose-500/20 text-rose-300"
                           : d.status === "Thin"
@@ -738,7 +829,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           {evalData && evalData.blueComp.warnings.length > 0 && (
             <div className="space-y-1">
               {evalData.blueComp.warnings.map((w) => (
-                <div key={w} className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg p-2 flex items-start gap-1.5">
+                <div key={w} className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg p-2 flex items-start gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>{w}</span>
                 </div>
@@ -763,7 +854,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 <button
                   onClick={() => setAutoDrafting((v) => !v)}
                   disabled={isDraftComplete}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer disabled:opacity-40 ${
+                  className={`px-2.5 py-1 rounded-md text-sm font-bold border flex items-center gap-1 transition cursor-pointer disabled:opacity-40 ${
                     autoDrafting
                       ? "bg-rose-500/20 border-rose-400 text-rose-200 animate-pulse"
                       : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-300"
@@ -775,7 +866,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 <button
                   onClick={handleAutoStepAI}
                   disabled={isDraftComplete || autoDrafting || !evalData?.recommendations?.length}
-                  className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-300 border border-sky-500/30 transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-md text-sm font-semibold bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-300 border border-sky-500/30 transition cursor-pointer"
                 >
                   {t("autoLock")}
                 </button>
@@ -798,27 +889,27 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     <ChampAvatar name={rec.champion} slug={rec.slug} role={rec.role} size="sm" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-slate-100 truncate">{champName(rec.champion)}</div>
-                      <div className="text-[10px] font-bold text-emerald-400">+{rec.winRateDelta}% WR</div>
+                      <div className="text-xs font-bold text-emerald-400">+{rec.winRateDelta}% WR</div>
                     </div>
                   </div>
-                  <div className="text-[10px] text-slate-300 leading-tight line-clamp-2">{rec.reason}</div>
+                  <div className="text-xs text-slate-300 leading-tight line-clamp-2">{rec.reason}</div>
                   {(rec.synergyTag || rec.counterTag) && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {rec.counterTag && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] font-bold text-emerald-300 truncate max-w-full">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-300 truncate max-w-full">
                           <Crosshair className="w-2.5 h-2.5 shrink-0" />
                           {t("counterBadge")} {champName(rec.counterTag.enemy)} {rec.counterTag.winRate}%
                         </span>
                       )}
                       {rec.synergyTag && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[9px] font-bold text-sky-300 truncate max-w-full">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-xs font-bold text-sky-300 truncate max-w-full">
                           <Link2 className="w-2.5 h-2.5 shrink-0" />
                           {rec.action === "ban" ? t("breaksDuoBadge") : t("synergyBadge")} {champName(rec.synergyTag.partner)} {rec.synergyTag.winRate}%
                         </span>
                       )}
                     </div>
                   )}
-                  <div className="text-[9px] text-slate-500 mt-1 truncate">{rec.evidence}</div>
+                  <div className="text-xs text-slate-500 mt-1 truncate">{rec.evidence}</div>
                 </button>
               ))}
             </div>
@@ -827,13 +918,13 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           {fearlessLockedList.length > 0 && (
             <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-3">
               <div className="flex items-center justify-between mb-1.5">
-                <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                <div className="text-sm font-bold text-amber-300 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
                   {t("fearlessLockoutTitle")} ({fearlessLockedList.length} {t("unavailableInGame")})
                 </div>
                 <button
                   onClick={onResetSeries}
-                  className="text-[10px] text-amber-300/80 hover:text-amber-200 underline"
+                  className="text-xs text-amber-300/80 hover:text-amber-200 underline"
                 >
                   {t("clearLocks")}
                 </button>
@@ -842,7 +933,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 {fearlessLockedList.map((ch) => (
                   <span
                     key={ch}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/90 border border-amber-500/30 text-[10px] text-amber-200/90"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/90 border border-amber-500/30 text-xs text-amber-200/90"
                   >
                     <ChampAvatar name={ch} slug={champByName.get(ch)?.slug} size="xs" dimmed />
                     <span>{champName(ch)}</span>
@@ -907,10 +998,10 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                       dimmed={isTaken}
                       locked={Boolean(lockedGame)}
                     />
-                    <span className="text-[11px] font-semibold text-slate-200 truncate w-full text-center">
+                    <span className="text-sm font-semibold text-slate-200 truncate w-full text-center">
                       {champName(c.name)}
                     </span>
-                    <span className="text-[9px] text-slate-500 truncate w-full text-center">
+                    <span className="text-xs text-slate-500 truncate w-full text-center">
                       {lockedGame ? `G${lockedGame} ${t("lockedTag")}` : `${c.gamesPlayed}g · ${roleLabel(c.primaryRole)}`}
                     </span>
                   </button>
@@ -923,7 +1014,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         <div className="xl:col-span-3 esports-card-red rounded-2xl p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-rose-400">{t("redSide")}</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-rose-400">{t("redSide")}</div>
               <div className="text-sm font-bold text-slate-100">{redTeam?.name || t("redSide")}</div>
             </div>
             <span className="text-xs font-mono text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/30">
@@ -932,7 +1023,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
 
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">{t("bans")}</div>
+            <div className="text-xs uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">{t("bans")}</div>
             <div className="grid grid-cols-5 gap-1.5">
               {Array.from({ length: 5 }, (_, i) => {
                 const name = currentGame.redBans[i];
@@ -952,10 +1043,10 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                     {name ? (
                       <>
                         <ChampAvatar name={name} slug={info?.slug} role={info?.primaryRole} size="sm" dimmed />
-                        <span className="text-[9px] text-slate-400 truncate w-full mt-0.5 line-through">{champName(name)}</span>
+                        <span className="text-xs text-slate-400 truncate w-full mt-0.5 line-through">{champName(name)}</span>
                       </>
                     ) : (
-                      <span className="text-[10px] text-slate-600">R{i + 1}</span>
+                      <span className="text-xs text-slate-600">R{i + 1}</span>
                     )}
                   </div>
                 );
@@ -964,10 +1055,11 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">{t("picks")}</div>
+            <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold">{t("picks")}</div>
             {Array.from({ length: 5 }, (_, i) => {
               const name = currentGame.redPicks[i];
               const info = name ? champByName.get(name) : undefined;
+              const assignedRole = name ? (redAssignedRoles.get(name) || info?.primaryRole) : undefined;
               const isNext = !isDraftComplete && activeStep.side === "red" && activeStep.type === "pick" && i === currentGame.redPicks.length;
               return (
                 <div
@@ -982,14 +1074,14 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 >
                   {name ? (
                     <>
-                      <ChampAvatar name={name} slug={info?.slug} role={info?.primaryRole} size="md" />
+                      <ChampAvatar name={name} slug={info?.slug} role={assignedRole} size="md" />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-slate-100 truncate">
                           {champName(name)}
-                          {lang !== "en" && <span className="text-[10px] text-slate-500 font-normal ml-1">{name}</span>}
+                          {lang !== "en" && <span className="text-xs text-slate-500 font-normal ml-1">{name}</span>}
                         </div>
-                        <div className="text-[10px] text-slate-400">
-                          {info ? `${roleLabel(info.primaryRole)} · ${damageLabel(info.damage)}` : ""}
+                        <div className="text-xs text-slate-400">
+                          {info && assignedRole ? `${roleLabel(assignedRole)} · ${damageLabel(info.damage)}` : ""}
                         </div>
                       </div>
                     </>
@@ -1005,7 +1097,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
 
           {evalData && (
             <div className="pt-2 border-t border-slate-800/80">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+              <div className="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
                 {t("oppRemainingPool")}
               </div>
               <div className="space-y-1">
@@ -1013,13 +1105,13 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   <div
                     key={d.role}
                     title={d.topRemaining.map(champName).join(", ") || "—"}
-                    className="flex items-center justify-between text-[11px] bg-slate-900/70 px-2 py-1 rounded border border-slate-800/70"
+                    className="flex items-center justify-between text-sm bg-slate-900/70 px-2 py-1 rounded border border-slate-800/70"
                   >
                     <span className="text-slate-300 font-medium truncate">
                       {roleLabel(d.role)} <span className="text-slate-500">({d.playerName})</span>
                     </span>
                     <span
-                      className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
+                      className={`font-bold px-1.5 py-0.5 rounded text-xs ${
                         d.status === "Pinched"
                           ? "bg-rose-500/20 text-rose-300"
                           : d.status === "Thin"
@@ -1038,7 +1130,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           {evalData && evalData.redComp.warnings.length > 0 && (
             <div className="space-y-1">
               {evalData.redComp.warnings.map((w) => (
-                <div key={w} className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg p-2 flex items-start gap-1.5">
+                <div key={w} className="text-sm text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg p-2 flex items-start gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>{w}</span>
                 </div>
@@ -1048,6 +1140,19 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         </div>
       </div>
 
+      <div className="flex justify-center">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="px-4 py-2 rounded-xl text-sm font-medium bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 transition"
+        >
+          {showAdvanced
+            ? (lang === "zh" ? "▲ 收起高级分析图表（阵容雷达与胜率曲线）" : lang === "ko" ? "▲ 고급 분석 차트 접기" : "▲ Hide Advanced Charts (Comp Radar & Win Trajectory)")
+            : (lang === "zh" ? "▼ 展开高级分析图表（阵容雷达与胜率曲线）" : lang === "ko" ? "▼ 고급 분석 차트 펼치기" : "▼ Show Advanced Charts (Comp Radar & Win Trajectory)")}
+        </button>
+      </div>
+
+      {showAdvanced && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="esports-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
@@ -1055,7 +1160,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
               <Shield className="w-4 h-4 text-sky-400" />
               {t("compRadar")}
             </h3>
-            <div className="flex items-center gap-3 text-[11px]">
+            <div className="flex items-center gap-3 text-sm">
               <span className="text-sky-400">
                 {t("blue")}: {evalData?.blueComp.adCount || 0} AD / {evalData?.blueComp.apCount || 0} AP / {evalData?.blueComp.tankCount || 0} {damageLabel("Tank")}
               </span>
@@ -1080,7 +1185,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
         <div className="esports-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">{t("winProbTitle")}</h3>
-            <span className="text-[11px] text-slate-400">{t("winProbSub")}</span>
+            <span className="text-sm text-slate-400">{t("winProbSub")}</span>
           </div>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -1095,7 +1200,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                 <YAxis domain={[25, 75]} stroke="#475569" tick={{ fill: "#94a3b8", fontSize: 10 }} />
                 <Tooltip
                   contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: 12 }}
-                  formatter={(v: any) => [`${v}%`, t("blue")]}
+                  formatter={(v) => [`${v}%`, t("blue")]}
                   labelFormatter={(_, payload) => payload?.[0]?.payload?.action || ""}
                 />
                 <Area type="monotone" dataKey="blueWinProb" stroke="#38bdf8" strokeWidth={2} fill="url(#winProbGrad)" />
@@ -1104,6 +1209,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {briefModal !== null && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">

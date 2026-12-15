@@ -1,58 +1,64 @@
-﻿# Devpost Submission Kit — FearlessDesk C9
+﻿# Devpost Submission Copy — FearlessDesk C9
 
-Use the sections below directly when filling out the **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** Devpost submission form (**Category 2: League of Legends**).
-
----
-
-## 1. Project Name & Tagline
-- **Project Name:** FearlessDesk C9
-- **Tagline:** GRID-powered Macro Scouting & Hard Fearless Draft Coach for Cloud9 Kia — live win-probability impact, role-pinch alerts, and one-click anti-strat blueprints.
+> **Hackathon:** Cloud9 x JetBrains: Sky's The Limit Hackathon 2026  
+> **Primary Category:** Category 2 — League of Legends (Macro Scouting & Draft Management System)  
+> **Bonus Category:** Best AI-Powered Workflow Story  
+> **Repository:** https://github.com/ruiouo/c9-fearless-draft-coach  
+> **License:** MIT  
 
 ---
 
-## 2. Methodology Write-up (Copy into Devpost)
-
-### Problem
-Under modern **Hard Fearless Draft** rules (BO3/BO5), League of Legends coaching staffs can no longer rely on static spreadsheets. By Game 3 or Game 5, 20 to 40 meta champions are permanently locked out, shifting optimal ban targets, role priorities, and macro win conditions in real time. Coaches need an integrated tool that answers two questions instantly:
-1. *"What pick/ban and macro tendencies repeat most often for this opponent?"*
-2. *"How does their draft strength shift in Game 3, 4, or 5 of a Fearless series — and how should Cloud9 Kia punish it?"*
-
-### Our Approach
-**FearlessDesk C9** combines an **Automated Macro Scouting Engine** with a **Modular Hard Fearless Draft Simulator**, powered natively by the official **GRID Esports Telemetry** corpus (45 pro teams, 745 LoL series, 1,697 valid matches):
-
-1. **Zero-Bloat Streaming GRID Ingestion**: Instead of decompressing gigabytes of `.jsonl.zst` files, our Node.js backend streams official GRID feeds directly with native Zstandard decompression, indexing `meta/*.csv` for instant cross-season queries and extracting full `draftActions`, objective timings (Void Grubs, Rift Herald, Dragons, Baron), and lane turret-plate distributions on demand.
-2. **6-Factor Explainable Win-Probability + Data-Mined Synergy/Counter Engine**: Every Ban and Pick dynamically recalculates Blue/Red win probability across six transparent coaching factors: *Season Winrate Baseline*, *Side Selection Edge*, *GRID Player Comfort & Mastery*, *6-Axis Composition Balance*, *Fearless Pool Pressure*, and *Real GRID Duo Synergies & Direct Matchup Counters* mined across all 1,697 official pro matches. Coaches can also click **AI Auto-Draft** to simulate remaining turns with live win-probability animation and inspect the **5v5 Role-by-Role Fearless Matchup Matrix**.
-3. **What-If Target Ban Lab, Tactical Rift Map & Series Branching**: Coaches can interactively select 1–3 enemy signature picks in the **What-If Ban Lab** to measure counterfactual winrate drops and predicted fallback champions (then inject those bans straight into the Draft Room), visualize early Void Grub / Dragon / lane plate bias on the **Summoner's Rift Tactical Pressure Map**, compare **Cloud9 Kia vs. Opponent Macro DNA** head-to-head, and branch real historical series from Game 3+.
-4. **Actionable Anti-Strat Blueprints**: The scouting module surfaces evidence-backed "How to Win" recommendations (citing exact sample sizes `n=games`) and lets coaches import Games 1–2 of any historical Cloud9 Kia series directly into the simulator to branch Game 3+ scenarios.
-4. **Global Coaching Accessibility**: Full **EN / ZH / KO** multi-language UI and cross-language champion search with official Riot Data Dragon portraits allow international coaching staffs (LCS, LCK, LPL) to collaborate seamlessly.
+## 1. Tagline (One-Line Pitch)
+**A patch-aligned, broadcast-grade Hard Fearless Draft cockpit and macro scouting engine for Cloud9 Kia, powered by 1,697 official GRID pro matches.**
 
 ---
 
-## 3. JetBrains Tooling Explanation (Copy into Devpost)
-
-- **JetBrains WebStorm 2026.3.1**: Used as the primary IDE to architect, develop, type-check, and refactor the full-stack TypeScript codebase (React 19 + Tailwind CSS v4 + Recharts frontend and Express 5 + native Node.js Zstandard GRID streaming backend). WebStorm's integrated TypeScript project inspection (`tsconfig.app.json` & `tsconfig.node.json`), symbol navigation across frontend/backend shared data contracts, and built-in terminal/run workflows accelerated iteration and ensured clean production builds with zero type errors.
-- *(Update this bullet once you run JetBrains Air / Junie inside WebStorm for final polish to also enter the **Bonus Prize: Best AI-Powered Workflow Story**!)*
+## 2. Inspiration & Problem Statement
+Under **Hard Fearless Draft** rules in BO3/BO5 series, every champion picked in earlier games is permanently locked out for the rest of the match. By Game 3–5, static pre-match spreadsheets break down:
+1. Coaches need **real-time counterfactual answers** ("If we ban their signature comfort pick in Game 3, what is their fallback and historical winrate split?").
+2. Pro meta shifts dramatically across patches — **blending old patches with current patches skews recommendations**.
+3. Coaches need **explainable, data-backed reasoning** (sample sizes, duo synergies, lane counters, and 5v5 role assignments) rather than opaque black-box numbers.
 
 ---
 
-## 4. 3-Minute YouTube Demo Video Script (Shot-by-Shot)
+## 3. What FearlessDesk C9 Does
+1. **Patch-Aligned Hard Fearless Draft Room (`GET /api/patches`, `POST /api/draft/evaluate`)**
+   - Dynamically indexes all **28 patches** (`15.1` – `16.17`) from official GRID telemetry while displaying the live **Riot Data Dragon (`16.24.1`)** version.
+   - Switching **Match Patch** (`Latest Patch` / specific patch / `All Patches`) immediately realigns champion popularity, duo synergies, direct lane counters, and team comfort to that patch's meta.
+   - Enforces **unique 5v5 role assignment** (`Top / Jungle / Mid / Bot / Support`) so duplicate lane slots never occur, and updates a **6-factor explainable win-probability model** on every pick and ban.
+   - Includes **AI Auto-Draft**, **Demo Game 3 Fearless** preset, and **one-click Coach Brief Markdown export** (`POST /api/coach/brief`).
+2. **Automated Macro Scouting & What-If Ban Lab (`WhatIfBanLab`, `TacticalRiftMap`)**
+   - Streams official GRID `.jsonl.zst` telemetry via native Node.js `zlib.createZstdDecompress()` across **45 pro teams · 745 series · 1,697 valid matches**.
+   - **What-If Target Ban Lab**: Select 1–3 opponent signature champions to inspect historical pick-split winrates (*with* vs. *without*), Game 2–5 Fearless splits, and observed fallback picks (explicitly marking sparse splits `N/A` rather than fabricating trends).
+   - **Tactical Rift Map & Macro DNA**: Visualizes early objective pressure (Void Grubs, Rift Herald, Dragon, Baron, and Top/Mid/Bot turret plate shares) alongside Cloud9 Kia head-to-head comparisons.
+3. **Official Series Archive & Trilingual Support**
+   - Imports real GRID BO3/BO5 games (e.g., *Cloud9 Kia vs. LYON*) directly into the Draft Room to branch Game 3+ scenarios.
+   - Full **English / 简体中文 / 한국어** localization across UI, champion search, AI rationales, and Coach Briefs.
 
-> Tip: Switch the top-right language toggle to **EN** before recording so judges immediately read everything in English, then showcase switching to **中文 / 한국어** briefly at the end as a bonus polish highlight!
+---
 
-- **0:00 – 0:25 | Intro & Problem Hook**
-  - Show `FearlessDesk C9` landing page (`http://localhost:3001`), point to the green **`GRID Live (1697g)`** badge and **Cloud9 Kia vs. LYON** matchup selector.
-  - Voiceover: *"In Hard Fearless BO5s, spreadsheets break by Game 3. FearlessDesk C9 turns 1,697 official GRID pro matches into a live coaching cockpit for Cloud9 Kia."*
-- **0:25 – 1:15 | Live Hard Fearless Draft Room (Core Showcase)**
-  - Click **`Demo Game 3 Fearless`** to lock 20 champions from Games 1–2 instantly.
-  - Point to the **Fearless Lockout Strip**, the **Opponent Remaining Pool (Pinch Targets)** panel on the right, and the **GRID-Backed Coach Recommendations** at the top.
-  - Click **`Auto-Lock #1`** 4–5 times to show the **Live Win-Probability Bar**, **Factor Attribution Pills**, **6-Axis Composition Radar**, and **Win-Probability Trajectory Chart** updating in real time.
-- **1:15 – 2:05 | Automated Macro Scout & Anti-Strat Blueprint**
-  - Switch to the **`Macro Scout`** tab (showing **LYON** or **Team Liquid Alienware**).
-  - Highlight the **4 "How to Win" Anti-Strat Blueprint cards** with sample sizes (`n=games`), the **Fearless Series Depth Curve (Game 1 → Game 4–5)**, **Top/Mid/Bot Plate Pressure & Grub vs. Dragon priority**, and the **5-Man Roster Pool Matrix**.
-- **2:05 – 2:40 | Series Archive Branching & Coach Brief Export**
-  - Switch to **`Series Archive`**, show the **Cloud9 Kia vs. LYON** 30-game head-to-head archive, and click **`Branch Game 3 in Fearless Simulator`** to jump straight into a real historical Game 3 draft.
-  - Click **`Coach Brief`** → show the generated Markdown tactical report and click **`Download .md`**.
-  - Quickly click the **🌐 EN / 中文 / 한국어** toggle to show instant multi-language support for international rosters and coaches.
-- **2:40 – 3:00 | WebStorm & GRID Compliance Wrap-Up**
-  - Briefly flash the project open inside **JetBrains WebStorm 2026.3.1** showing the clean TypeScript structure and `.gitignore` protecting official GRID data.
-  - Close with: *"FearlessDesk C9 — Scout smarter, draft sharper, built with JetBrains WebStorm."*
+## 4. How We Built It & JetBrains / AI-Powered Workflow (Bonus Category)
+- **Stack**: TypeScript (strict `tsc -b`), Express 5, React 19, Tailwind CSS v4, Recharts, Vite 6, and Node `node:test` (`tsx --test`).
+- **JetBrains Tooling & AI Workflow**:
+  - Developed in **JetBrains WebStorm 2026.3.1** using repository-level **`.junie/guidelines.md`** guardrails (strict TypeScript, trilingual i18n parity, and zero-leakage rules preventing `.zst` / `.csv` GRID files from ever entering Git).
+  - Used **JetBrains Air (CLI v3.2.0)** + **OpenAI Codex (`gpt-6.3-astra`)** alongside **Antigravity** in a structured multi-agent workflow:
+    1. Built synthetic, zero-`.zst` engine regression tests (`npm test`: **14/14 passing**).
+    2. Audited analytics edge cases (eliminating false ban-advantage signals on zero-sample splits and improving unreadable-series fault tolerance).
+    3. Designed and verified **Patch-Aligned BP** across `16.17`, `15.1`, and `all` patches with live end-to-end simulation.
+
+---
+
+## 5. Challenges & Lessons Learned
+- **Preventing Misleading Zero-Sample Percentages**: Early prototypes showed `0%` or positive ban deltas when a champion had zero unpicked comparison games. We fixed both the backend (`whatIfEngine.ts`) and UI (`WhatIfBanLab.tsx`) to return and render `N/A` when comparison splits lack data.
+- **Unique Role Resolution**: Flex picks initially displayed duplicate primary role labels on pick cards; we unified frontend cards with backend `roleAssignments` so every 5-man draft resolves cleanly to distinct lanes.
+- **Streaming Large GRID Feeds**: Used native Node.js `zlib.createZstdDecompress()` streaming to index 1,697 matches without bloating memory or committing any licensed GRID files.
+
+---
+
+## 6. Verification & Quick Start (For Judges)
+```bash
+npm install
+npm test       # 14/14 synthetic unit & patch-alignment tests pass
+npm run build  # tsc -b && vite build (0 errors, 0 warnings)
+npm start      # Requires sibling stl-hackathon-2026-grid-starter or STL_DATA_DIR
+```

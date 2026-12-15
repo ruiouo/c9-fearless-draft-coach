@@ -13,8 +13,8 @@ interface ChampAvatarProps {
 }
 
 const SIZE_CLASS = {
-  xs: "w-6 h-6 text-[10px]",
-  sm: "w-8 h-8 text-[11px]",
+  xs: "w-6 h-6 text-xs",
+  sm: "w-8 h-8 text-sm",
   md: "w-10 h-10 text-xs",
   lg: "w-12 h-12 text-sm",
 };
@@ -89,7 +89,7 @@ export const ChampAvatar: React.FC<ChampAvatarProps> = ({
         <span className={dimmed ? "opacity-40" : ""}>{initials}</span>
       )}
       {locked && (
-        <span className="absolute inset-0 bg-slate-950/70 flex items-center justify-center text-[9px] font-black text-amber-400 tracking-wider">
+        <span className="absolute inset-0 bg-slate-950/70 flex items-center justify-center text-xs font-black text-amber-400 tracking-wider">
           {t("lockedTag")}
         </span>
       )}
