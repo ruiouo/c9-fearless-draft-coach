@@ -888,28 +888,28 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
                   <div className="flex items-center gap-1.5 mb-1">
                     <ChampAvatar name={rec.champion} slug={rec.slug} role={rec.role} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-100 truncate">{champName(rec.champion)}</div>
+                      <div className="text-xs font-bold text-slate-100 break-words">{champName(rec.champion)}</div>
                       <div className="text-xs font-bold text-emerald-400">+{rec.winRateDelta}% WR</div>
                     </div>
                   </div>
-                  <div className="text-xs text-slate-300 leading-tight line-clamp-2">{rec.reason}</div>
+                  <div className="text-xs text-slate-300 leading-tight">{rec.reason}</div>
                   {(rec.synergyTag || rec.counterTag) && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {rec.counterTag && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-300 truncate max-w-full">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-300 whitespace-normal leading-tight max-w-full">
                           <Crosshair className="w-2.5 h-2.5 shrink-0" />
                           {t("counterBadge")} {champName(rec.counterTag.enemy)} {rec.counterTag.winRate}%
                         </span>
                       )}
                       {rec.synergyTag && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-xs font-bold text-sky-300 truncate max-w-full">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-xs font-bold text-sky-300 whitespace-normal leading-tight max-w-full">
                           <Link2 className="w-2.5 h-2.5 shrink-0" />
                           {rec.action === "ban" ? t("breaksDuoBadge") : t("synergyBadge")} {champName(rec.synergyTag.partner)} {rec.synergyTag.winRate}%
                         </span>
                       )}
                     </div>
                   )}
-                  <div className="text-xs text-slate-500 mt-1 truncate">{rec.evidence}</div>
+                  <div className="text-xs text-slate-400 mt-1 leading-snug">{rec.evidence}</div>
                 </button>
               ))}
             </div>
@@ -920,7 +920,7 @@ export const FearlessDraftRoom: React.FC<FearlessDraftRoomProps> = ({
               <div className="flex items-center justify-between mb-1.5">
                 <div className="text-sm font-bold text-amber-300 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
-                  {t("fearlessLockoutTitle")} ({fearlessLockedList.length} {t("unavailableInGame")})
+                  {t("fearlessLockoutTitle")} · {fearlessLockedList.length} {t("unavailableInGame")}
                 </div>
                 <button
                   onClick={onResetSeries}

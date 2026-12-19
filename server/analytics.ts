@@ -560,7 +560,7 @@ export async function buildTeamScoutingReport(
           ? `Exploit Late-Series Fearless Fatigue (${delta}% WR drop in G3–5)`
           : `Deep-Series Resilience: Pinch ${shallowestPlayer?.role || "Target"} Pool Early`,
       metric: `G1: ${g1.winRate}% (${g1.games}g) -> G3–5: ${g3PlusWR}% (${g3PlusGames}g)`,
-      evidence: `Across ${allTeamGames.length} official GRID games, ${team.name} drops from ${g1.winRate}% WR in Game 1 to ${g3PlusWR}% in Games 3–5. ${
+      evidence: `Across ${allTeamGames.length} official GRID games, ${team.name} posted ${g1.winRate}% WR in Game 1 and ${g3PlusWR}% in Games 3–5. ${
         shallowestPlayer
           ? `${shallowestPlayer.playerName} (${shallowestPlayer.role}) has only ${
               shallowestPlayer.champions.filter((c) => c.games >= 2).length

@@ -335,7 +335,7 @@ function AppShell({
                   <Database className="w-3.5 h-3.5 text-amber-400" />
                 )}
                 <span>
-                  {t("gridLive")} ({health.counts.validGames}g)
+                  {t("gridLive")} · {health.counts.validGames.toLocaleString("en-US")} {t("games")}
                 </span>
               </div>
             )}
